@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.9 — Neon Ritual
+- Ambiance générale poussée plus loin avec halos, scanlines et gros accents néon
+- Cartes encore plus agressives visuellement grâce à un foil animé et des cadres mieux habités
+- Plateau enrichi avec rails lumineux, séparation plus dramatique et vibe techno-rituelle assumée
+- Passe de pure sale beauté visuelle sans casser le gameplay en place
+
 ## 1.0.8 — Vault Prestige
 - Refonte visuelle des cartes pour un rendu plus premium et plus lisible
 - Plateau enrichi avec une vraie ligne de front pour vendre le duel

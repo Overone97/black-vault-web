@@ -1,15 +1,15 @@
 (() => {
   const VERSION = {
-    number: '1.0.8',
-    name: 'Vault Prestige',
+    number: '1.0.9',
+    name: 'Neon Ritual',
     notes: [
-      'Les cartes ont maintenant une vraie gueule premium avec cadres, glyphes et rareté mieux assumée.',
-      'Le plateau gagne une scène centrale plus stylée avec une lecture de duel nettement plus chic.',
-      'Les dégâts, invocations et destructions déclenchent enfin des FX visibles qui vendent mieux les impacts.'
+      'La scène entière respire plus fort : halos, rails, scanlines et lumières vivantes.',
+      'Les cartes poussent encore le côté holographique avec foil animé et présence plus sale.',
+      'Le board et les héros gagnent une vibe rituel techno franchement plus agressive.'
     ]
   };
 
-  const STORAGE_KEY = 'black_vault_save_v108';
+  const STORAGE_KEY = 'black_vault_save_v109';
   const BOARD_SIZE = 5;
   const MAX_HAND = 8;
   const MAX_MANA = 10;
@@ -1190,6 +1190,9 @@
     const shellClass = state.enemyActing ? 'shell enemy-phase' : 'shell';
     app.innerHTML = `
       <div class="${shellClass}">
+        <div class="shell-ornament shell-ornament-left"></div>
+        <div class="shell-ornament shell-ornament-right"></div>
+        <div class="shell-grid"></div>
         ${renderTopbar()}
         ${state.screen === 'start' ? renderStart() : ''}
         ${state.screen === 'mulligan' ? renderMulligan() : ''}
@@ -1212,7 +1215,7 @@
           <div class="stat-pill">Victoires <strong>${state.save.wins}</strong></div>
           <div class="stat-pill">Défaites <strong>${state.save.losses}</strong></div>
           <div class="stat-pill">Style <strong>Board Battler</strong></div>
-          <div class="stat-pill">Build <strong>1.0.8</strong></div>
+          <div class="stat-pill">Build <strong>1.0.9</strong></div>
         </div>
       </header>
     `;
@@ -1222,9 +1225,9 @@
     return `
       <section class="start-grid">
         <div class="panel hero-panel">
-          <h1>Cette fois, le board commence à claquer.</h1>
-          <p>Le proto quitte enfin le mode chantier. Les cartes brillent plus, le plateau a une vraie scène de duel, et chaque impact raconte quelque chose.</p>
-          <button class="primary" data-action="start-match">Lancer la v1.0.8</button>
+          <h1>Cette fois, le board fait carrément un rite techno.</h1>
+          <p>On pousse le vice plus loin : néons, halos, scanlines, cartes holo et board qui te regarde comme s’il voulait te bouffer.</p>
+          <button class="primary" data-action="start-match">Lancer la v1.0.9</button>
         </div>
         <div class="panel">
           <h2>Patch notes</h2>
@@ -1247,6 +1250,7 @@
             <li>Phase ennemie mise en scène visuellement</li>
             <li>FX de dégâts, mort et invocation</li>
             <li>Cartes premium + plateau plus théâtral</li>
+            <li>Néons, rails et ambiance encore plus agressive</li>
           </ul>
         </div>
       </section>

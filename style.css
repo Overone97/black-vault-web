@@ -40,6 +40,14 @@ body::before {
   mix-blend-mode: screen;
   opacity: 0.55;
 }
+body::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(circle at 50% -10%, rgba(112, 232, 255, 0.16), transparent 34%), radial-gradient(circle at 50% 110%, rgba(190, 130, 255, 0.16), transparent 34%);
+  opacity: 0.9;
+}
 button { font: inherit; }
 button {
   border: 1px solid var(--line);
@@ -52,7 +60,40 @@ button {
 button:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 14px 30px rgba(112, 232, 255, 0.12); }
 button:disabled { opacity: 0.45; cursor: not-allowed; }
 
-.shell { padding: 1rem; display: grid; gap: 1rem; }
+.shell { padding: 1rem; display: grid; gap: 1rem; position: relative; isolation: isolate; }
+.shell-grid,
+.shell-ornament {
+  position: fixed;
+  pointer-events: none;
+  z-index: -1;
+}
+.shell-grid {
+  inset: 0;
+  background:
+    linear-gradient(transparent 0%, rgba(112, 232, 255, 0.03) 48%, transparent 100%),
+    repeating-linear-gradient(90deg, rgba(112, 232, 255, 0.035) 0 1px, transparent 1px 120px);
+  mask-image: linear-gradient(180deg, transparent, black 15%, black 85%, transparent);
+  animation: gridShift 16s linear infinite;
+}
+.shell-ornament {
+  width: 32vw;
+  height: 32vw;
+  border-radius: 50%;
+  filter: blur(18px);
+  opacity: 0.22;
+}
+.shell-ornament-left {
+  left: -10vw;
+  top: 18vh;
+  background: radial-gradient(circle, rgba(112, 232, 255, 0.7), transparent 62%);
+  animation: driftOrb 14s ease-in-out infinite;
+}
+.shell-ornament-right {
+  right: -12vw;
+  bottom: 10vh;
+  background: radial-gradient(circle, rgba(190, 130, 255, 0.7), transparent 62%);
+  animation: driftOrb 18s ease-in-out infinite reverse;
+}
 .panel {
   background: var(--panel);
   border: 1px solid var(--line);
@@ -160,6 +201,16 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
   background:
     linear-gradient(90deg, rgba(15, 25, 46, 0.95), rgba(24, 18, 46, 0.95)),
     linear-gradient(90deg, rgba(112,232,255,0.08), rgba(190,130,255,0.08));
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,0.04), 0 0 28px rgba(112, 232, 255, 0.08);
+  overflow: hidden;
+}
+.battle-divider::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,0.12), transparent);
+  transform: translateX(-100%);
+  animation: dividerSweep 4.6s ease-in-out infinite;
 }
 .battle-divider span {
   color: var(--muted);
@@ -213,6 +264,7 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
   background: radial-gradient(circle at 30% 30%, rgba(255,255,255,0.14), rgba(0,0,0,0.18));
   font-size: 1.2rem;
   font-weight: 800;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.08), 0 0 26px rgba(112, 232, 255, 0.08);
 }
 .version-box {
   margin: 0.9rem 0;
@@ -236,6 +288,19 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
     radial-gradient(circle at top, rgba(255,255,255,0.04), transparent 40%),
     linear-gradient(180deg, rgba(13, 20, 38, 0.96), rgba(8, 13, 24, 0.98));
 }
+.board-panel.enemy-side::after,
+.board-panel.player-side::after {
+  content: '';
+  position: absolute;
+  left: 1rem;
+  right: 1rem;
+  height: 2px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, transparent, rgba(112, 232, 255, 0.38), rgba(190, 130, 255, 0.38), transparent);
+  box-shadow: 0 0 18px rgba(112, 232, 255, 0.14);
+}
+.board-panel.enemy-side::after { bottom: 0.8rem; }
+.board-panel.player-side::after { top: 0.8rem; }
 .spotlight-box small,
 .spotlight-box span { color: var(--muted); }
 .spotlight-box.player { box-shadow: inset 0 0 0 1px rgba(112, 232, 255, 0.12); }
@@ -292,6 +357,15 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 .board-slot.selected { outline: 2px solid var(--amber); }
 .board-slot.taunt { box-shadow: inset 0 0 0 1px rgba(255, 205, 119, 0.45); }
 .board-slot.ready { box-shadow: inset 0 0 0 1px rgba(112, 232, 255, 0.34), 0 0 18px rgba(112, 232, 255, 0.08); }
+.board-slot.ready::after {
+  content: '';
+  position: absolute;
+  inset: auto 14px 10px 14px;
+  height: 4px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgba(112, 232, 255, 0.12), rgba(112, 232, 255, 0.9), rgba(112, 232, 255, 0.12));
+  box-shadow: 0 0 16px rgba(112, 232, 255, 0.22);
+}
 .board-slot.sleeping { opacity: 0.82; }
 .board-slot.targetable { outline: 2px solid rgba(255, 205, 119, 0.72); }
 .board-slot.friendly-target { outline: 2px solid rgba(135, 239, 184, 0.72); }
@@ -420,6 +494,7 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
   background: linear-gradient(90deg, transparent, rgba(255,255,255,0.12), transparent);
   pointer-events: none;
   opacity: 0.75;
+  animation: foilSweep 5.4s linear infinite;
 }
 .hand-card.tribe-drone { background: linear-gradient(180deg, rgba(20, 48, 69, 0.96), rgba(11, 17, 31, 0.98)); }
 .hand-card.tribe-sentinel { background: linear-gradient(180deg, rgba(58, 48, 24, 0.96), rgba(16, 18, 27, 0.98)); }
@@ -430,6 +505,14 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 .hand-card.tribe-beast { background: linear-gradient(180deg, rgba(66, 40, 22, 0.96), rgba(21, 14, 16, 0.98)); }
 .hand-card.tribe-titan { background: linear-gradient(180deg, rgba(42, 48, 61, 0.96), rgba(15, 18, 25, 0.98)); }
 .hand-card.tribe-spell { background: linear-gradient(180deg, rgba(39, 26, 69, 0.96), rgba(11, 17, 31, 0.98)); }
+.hand-card::after {
+  content: '';
+  position: absolute;
+  inset: 10px;
+  border-radius: 18px;
+  border: 1px solid rgba(255,255,255,0.07);
+  pointer-events: none;
+}
 .card-top {
   display: flex;
   justify-content: space-between;
@@ -591,6 +674,27 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
   0% { transform: scale(1); opacity: 0.9; }
   50% { transform: scale(1.02); opacity: 1; }
   100% { transform: scale(1); opacity: 0.9; }
+}
+@keyframes dividerSweep {
+  0% { transform: translateX(-100%); opacity: 0; }
+  18% { opacity: 0.8; }
+  52% { opacity: 0.45; }
+  100% { transform: translateX(100%); opacity: 0; }
+}
+@keyframes driftOrb {
+  0% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(18px, -24px, 0) scale(1.06); }
+  100% { transform: translate3d(0, 0, 0) scale(1); }
+}
+@keyframes gridShift {
+  0% { transform: translateX(0); }
+  100% { transform: translateX(120px); }
+}
+@keyframes foilSweep {
+  0% { transform: translateX(-25%) rotate(18deg); opacity: 0.2; }
+  18% { opacity: 0.72; }
+  38% { transform: translateX(120%) rotate(18deg); opacity: 0; }
+  100% { transform: translateX(120%) rotate(18deg); opacity: 0; }
 }
 @keyframes fxRise {
   0% { transform: translate(-50%, -30%) scale(0.86); opacity: 0; }

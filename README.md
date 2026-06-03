@@ -9,6 +9,8 @@ Prototype web d’un card battler sci-fi en HTML/CSS/JS vanilla.
 
 ## Build actuel
 
+- Ambiance néon/rituel renforcée sur toute la scène
+- Foil animé sur les cartes et rails lumineux sur le board
 - Cartes retravaillées avec présentation plus premium
 - Plateau enrichi avec ligne centrale de duel plus stylée
 - FX visibles pour dégâts, invocations et destructions
@@ -28,4 +30,4 @@ Prototype web d’un card battler sci-fi en HTML/CSS/JS vanilla.
 
 ## Version
 
-- `1.0.8 — Vault Prestige`
+- `1.0.9 — Neon Ritual`
