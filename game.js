@@ -1,21 +1,24 @@
 (() => {
   const GAME_NAME = 'Lord of Midas';
   const VERSION = {
-    number: '1.1.0',
-    name: 'Crowned Houses',
+    number: '1.2.0',
+    name: 'Road to the Crown',
     notes: [
-      'Le jeu pivote vers un vrai TCG fantasy avec trois factions claires et reconnaissables.',
-      'Les cartes ont un template factionnel fort, une collection locale et un deck de départ lié à tes cartes débloquées.',
-      'Les gemmes gagnées en combat alimentent un rituel d’invocation pour enrichir ta collection.'
+      'Les 27 cartes ont été repassées avec de vrais rôles de faction et des textes plus clairs.',
+      'Le jeu gagne un vrai écran de deckbuilding avec sauvegarde par faction, courbe de mana et gestion des copies.',
+      'Le début de campagne arrive avec une route en 3 batailles, progression persistante et récompenses de gemmes plus propres.'
     ]
   };
 
-  const STORAGE_KEY = 'lord_of_midas_save_v110';
+  const STORAGE_KEY = 'lord_of_midas_save_v120';
   const BOARD_SIZE = 5;
   const MAX_HAND = 8;
   const MAX_MANA = 10;
-  const SUMMON_COST = 120;
   const FX_LIFETIME = 820;
+  const SUMMON_COST = 120;
+  const DECK_TARGET = 18;
+  const DECK_MIN = 16;
+  const DECK_MAX = 22;
 
   const FACTIONS = {
     dwarves: {
@@ -28,10 +31,9 @@
       vibe: 'forge / armure / discipline',
       hero: 'Thane Auric',
       power: 'Forge du Roi',
-      powerText: '+1/+1 sur une unité alliée. Sinon, soigne ton héros de 2.',
-      campaign: 'Forgerons, gardes runiques et béliers d’acier. La ligne ne casse pas.',
-      keywords: ['Armure', 'Runes', 'Tenue de ligne'],
-      starter: ['ember-page', 'anvil-guard', 'midas-musketeer', 'runic-brew', 'forge-blessing', 'hall-defender']
+      powerText: '+1/+1 à une unité alliée. Si ton board est vide, soigne ton héros de 2.',
+      campaign: 'Des halls profonds, des runes brûlantes et des murs qui refusent de tomber.',
+      keywords: ['Armure', 'Runes', 'Tenue de ligne']
     },
     ourakan: {
       id: 'ourakan',
@@ -43,10 +45,9 @@
       vibe: 'rage / monstres / pression',
       hero: 'Gorak le Briseur',
       power: 'Tambour de Guerre',
-      powerText: '+1 attaque à une unité alliée. Sinon, inflige 1 au héros ennemi.',
-      campaign: 'Orcs, trolls et bêtes de guerre. Ça ne négocie pas, ça charge.',
-      keywords: ['Rage', 'Pression', 'Massacre'],
-      starter: ['tusk-scout', 'bonegrin-brute', 'war-drum-chant', 'ash-mauler', 'pit-healer', 'clan-bulwark']
+      powerText: '+1 attaque à une unité alliée. Si ton board est vide, inflige 1 au héros ennemi.',
+      campaign: 'Des clans, des trolls, de la cendre et aucun goût pour la subtilité.',
+      keywords: ['Charge', 'Rage', 'Pression']
     },
     elves: {
       id: 'elves',
@@ -54,51 +55,164 @@
       icon: '✦',
       short: 'Elfes purs',
       colorClass: 'faction-elves',
-      palette: 'blanc, or clair, vert vivant',
+      palette: 'blanc, vert vivant, or clair',
       vibe: 'lumière / nature / précision',
       hero: 'Aelys l’Aurore',
       power: 'Grâce du Bosquet',
       powerText: 'Soigne ton héros de 2 et pioche 1 carte.',
-      campaign: 'Archers solaires, gardiens sylvestres et miracles de lumière.',
-      keywords: ['Lumière', 'Soin', 'Tempo noble'],
-      starter: ['dawn-scout', 'grove-warden', 'sunlance-archer', 'lifebloom-rite', 'grace-of-elm', 'stag-sentinel']
+      campaign: 'Des sentinelles de lumière et des miracles sylvestres qui rendent le tempo injuste.',
+      keywords: ['Soin', 'Tempo', 'Lumière']
     }
   };
 
   const CARD_LIBRARY = {
     // Nains
-    'ember-page': card('ember-page', 'Apprenti des Braises', 'dwarves', 'unit', 1, { attack: 1, health: 2, rarity: 'starter', art: '⚒✦⚒', text: 'Petit corps, vraie discipline de forge.' }),
-    'anvil-guard': card('anvil-guard', 'Garde Enclume', 'dwarves', 'unit', 2, { attack: 2, health: 3, rarity: 'starter', art: '⛨⚒⛨', text: 'Solide, propre, prêt à tenir la ligne.' }),
-    'midas-musketeer': card('midas-musketeer', 'Mousquetaire de Midas', 'dwarves', 'unit', 3, { attack: 3, health: 2, rarity: 'starter', art: '⚔⚒⚔', text: 'Peut attaquer les unités immédiatement.', canAttackUnitsOnSummon: true }),
-    'runic-brew': card('runic-brew', 'Bière Runique', 'dwarves', 'spell', 1, { rarity: 'starter', art: 'ᚱ🍺ᚱ', text: 'Soigne ton héros de 4 et une unité alliée de 2.', effect: 'heal' }),
-    'forge-blessing': card('forge-blessing', 'Bénédiction de Forge', 'dwarves', 'spell', 2, { rarity: 'starter', art: '⚒🔥⚒', text: 'Donne +1/+1 à une unité alliée.', effect: 'buff', attackBuff: 1, healthBuff: 1 }),
-    'hall-defender': card('hall-defender', 'Défenseur du Hall', 'dwarves', 'unit', 4, { attack: 3, health: 5, rarity: 'starter', art: '🛡⚒🛡', text: 'Provocation. Le mur, c’est lui.', taunt: true }),
-    'kings-bombard': card('kings-bombard', 'Bombarde Royale', 'dwarves', 'spell', 4, { rarity: 'rare', art: '💣⚒💣', text: 'Inflige 2 dégâts à tous les ennemis.', effect: 'aoeEnemy', amount: 2 }),
-    'master-runesmith': card('master-runesmith', 'Maître Runeforge', 'dwarves', 'unit', 4, { attack: 3, health: 4, rarity: 'rare', art: 'ᚱ⚒ᚱ', text: 'Cri de guerre : pioche 1 carte.', battlecryDraw: 1 }),
-    'citadel-ram': card('citadel-ram', 'Bélier de Citadelle', 'dwarves', 'unit', 6, { attack: 6, health: 7, rarity: 'rare', art: '🐏⚒🐏', text: 'Provocation énorme. Le genre qui force le respect.', taunt: true }),
+    'ember-page': card('ember-page', 'Apprenti des Braises', 'dwarves', 'unit', 1, {
+      attack: 1, health: 2, rarity: 'starter', art: '⚒✦⚒',
+      text: 'Petit corps discipliné qui prépare la forge.',
+      battlecryBuffLowest: { attack: 0, health: 1 }
+    }),
+    'runic-lantern': card('runic-lantern', 'Lanterne Runique', 'dwarves', 'spell', 1, {
+      rarity: 'starter', art: 'ᚱ🔥ᚱ',
+      text: 'Pioche 1 carte puis soigne ton héros de 1.',
+      effect: 'healDrawLite'
+    }),
+    'anvil-guard': card('anvil-guard', 'Garde Enclume', 'dwarves', 'unit', 2, {
+      attack: 2, health: 3, rarity: 'starter', art: '⛨⚒⛨',
+      text: 'Le garde qui tient la ligne pendant que les autres bossent.'
+    }),
+    'forge-blessing': card('forge-blessing', 'Bénédiction de Forge', 'dwarves', 'spell', 2, {
+      rarity: 'starter', art: '⚒🔥⚒',
+      text: 'Donne +1/+2 à une unité alliée.', effect: 'buff', attackBuff: 1, healthBuff: 2
+    }),
+    'midas-musketeer': card('midas-musketeer', 'Mousquetaire de Midas', 'dwarves', 'unit', 3, {
+      attack: 3, health: 2, rarity: 'starter', art: '⚔⚒⚔',
+      text: 'Peut attaquer les unités immédiatement.', canAttackUnitsOnSummon: true
+    }),
+    'hall-defender': card('hall-defender', 'Défenseur du Hall', 'dwarves', 'unit', 4, {
+      attack: 3, health: 5, rarity: 'starter', art: '🛡⚒🛡',
+      text: 'Provocation. Il existe pour faire perdre du temps aux autres.', taunt: true
+    }),
+    'master-runesmith': card('master-runesmith', 'Maître Runeforge', 'dwarves', 'unit', 4, {
+      attack: 3, health: 4, rarity: 'rare', art: 'ᚱ⚒ᚱ',
+      text: 'Cri de guerre : pioche 1 carte et donne +1 attaque à une unité alliée.', battlecryDraw: 1, battlecryBuffAny: { attack: 1, health: 0 }
+    }),
+    'kings-bombard': card('kings-bombard', 'Bombarde Royale', 'dwarves', 'spell', 5, {
+      rarity: 'rare', art: '💣⚒💣',
+      text: 'Inflige 2 dégâts à tous les ennemis puis soigne ton héros de 2.', effect: 'aoeEnemyHealHero', amount: 2, healHero: 2
+    }),
+    'citadel-ram': card('citadel-ram', 'Bélier de Citadelle', 'dwarves', 'unit', 6, {
+      attack: 6, health: 7, rarity: 'rare', art: '🐏⚒🐏',
+      text: 'Provocation énorme. C’est un mur avec des jambes.', taunt: true
+    }),
 
     // Ourakan
-    'tusk-scout': card('tusk-scout', 'Éclaireur aux Défenses', 'ourakan', 'unit', 1, { attack: 2, health: 1, rarity: 'starter', art: '☠🗡☠', text: 'Charge complète : peut frapper immédiatement.', charge: true }),
-    'bonegrin-brute': card('bonegrin-brute', 'Brute Croc-Os', 'ourakan', 'unit', 2, { attack: 3, health: 2, rarity: 'starter', art: '🦴☠🦴', text: 'Ça n’a pas l’air fin. Ça cogne quand même.' }),
-    'war-drum-chant': card('war-drum-chant', 'Chant du Tambour', 'ourakan', 'spell', 2, { rarity: 'starter', art: '🥁☠🥁', text: 'Donne +1/+1 à une unité alliée.', effect: 'buff', attackBuff: 1, healthBuff: 1 }),
-    'ash-mauler': card('ash-mauler', 'Massacreur des Cendres', 'ourakan', 'unit', 3, { attack: 4, health: 2, rarity: 'starter', art: '🔥☠🔥', text: 'Peut attaquer les unités immédiatement.', canAttackUnitsOnSummon: true }),
-    'pit-healer': card('pit-healer', 'Soigneur de Fosse', 'ourakan', 'spell', 2, { rarity: 'starter', art: '🩸☠🩸', text: 'Pioche 1 carte et soigne ton héros de 2.', effect: 'healDraw' }),
-    'clan-bulwark': card('clan-bulwark', 'Rempart de Clan', 'ourakan', 'unit', 4, { attack: 4, health: 4, rarity: 'starter', art: '🛡☠🛡', text: 'Provocation. Il bloque en hurlant.', taunt: true }),
-    'skull-rain': card('skull-rain', 'Pluie de Crânes', 'ourakan', 'spell', 4, { rarity: 'rare', art: '☠💥☠', text: 'Inflige 2 dégâts à tous les ennemis.', effect: 'aoeEnemy', amount: 2 }),
-    'troll-breaker': card('troll-breaker', 'Brise-Troll', 'ourakan', 'unit', 5, { attack: 5, health: 5, rarity: 'rare', art: '🪓☠🪓', text: 'Charge complète : il arrive pour finir le travail.', charge: true }),
-    'gore-titan': card('gore-titan', 'Titan de Carnage', 'ourakan', 'unit', 6, { attack: 6, health: 6, rarity: 'rare', art: '🩸☠🩸', text: 'Gros monstre. Aucun raffinement, juste la fin.', onAttackSelfBuff: 1 }),
+    'tusk-scout': card('tusk-scout', 'Éclaireur aux Défenses', 'ourakan', 'unit', 1, {
+      attack: 2, health: 1, rarity: 'starter', art: '☠🗡☠',
+      text: 'Charge complète : il vient piquer tout de suite.', charge: true
+    }),
+    'war-drum-chant': card('war-drum-chant', 'Chant du Tambour', 'ourakan', 'spell', 1, {
+      rarity: 'starter', art: '🥁☠🥁',
+      text: 'Donne +2 attaque à une unité alliée ce tour et soigne ton héros de 1.', effect: 'attackBuffHeroHeal', attackBuff: 2, healHero: 1
+    }),
+    'bonegrin-brute': card('bonegrin-brute', 'Brute Croc-Os', 'ourakan', 'unit', 2, {
+      attack: 3, health: 2, rarity: 'starter', art: '🦴☠🦴',
+      text: 'Statline sale et honnête. La diplomatie est morte.'
+    }),
+    'pit-healer': card('pit-healer', 'Soigneur de Fosse', 'ourakan', 'spell', 2, {
+      rarity: 'starter', art: '🩸☠🩸',
+      text: 'Pioche 1 carte et soigne ton héros de 2.', effect: 'healDraw'
+    }),
+    'ash-mauler': card('ash-mauler', 'Massacreur des Cendres', 'ourakan', 'unit', 3, {
+      attack: 4, health: 2, rarity: 'starter', art: '🔥☠🔥',
+      text: 'Peut attaquer les unités immédiatement.', canAttackUnitsOnSummon: true
+    }),
+    'clan-bulwark': card('clan-bulwark', 'Rempart de Clan', 'ourakan', 'unit', 4, {
+      attack: 4, health: 4, rarity: 'starter', art: '🛡☠🛡',
+      text: 'Provocation. Il hurle et ça suffit souvent.', taunt: true
+    }),
+    'skull-rain': card('skull-rain', 'Pluie de Crânes', 'ourakan', 'spell', 4, {
+      rarity: 'rare', art: '☠💥☠',
+      text: 'Inflige 2 dégâts à tous les ennemis.', effect: 'aoeEnemy', amount: 2
+    }),
+    'troll-breaker': card('troll-breaker', 'Brise-Troll', 'ourakan', 'unit', 5, {
+      attack: 5, health: 5, rarity: 'rare', art: '🪓☠🪓',
+      text: 'Charge complète. Il arrive pour finir la conversation.', charge: true
+    }),
+    'gore-titan': card('gore-titan', 'Titan de Carnage', 'ourakan', 'unit', 6, {
+      attack: 6, health: 6, rarity: 'rare', art: '🩸☠🩸',
+      text: 'Quand il attaque, il gagne +1 attaque ce tour.', onAttackSelfBuff: 1
+    }),
 
     // Elfes
-    'dawn-scout': card('dawn-scout', 'Éclaireuse de l’Aube', 'elves', 'unit', 1, { attack: 1, health: 2, rarity: 'starter', art: '✦🏹✦', text: 'Courbe propre, regard propre, tir propre.' }),
-    'grove-warden': card('grove-warden', 'Gardien du Bosquet', 'elves', 'unit', 2, { attack: 2, health: 3, rarity: 'starter', art: '🌿✦🌿', text: 'Une vraie carte de tenue élégante.' }),
-    'sunlance-archer': card('sunlance-archer', 'Archer Solariel', 'elves', 'unit', 3, { attack: 3, health: 2, rarity: 'starter', art: '☀🏹☀', text: 'Peut attaquer les unités immédiatement.', canAttackUnitsOnSummon: true }),
-    'lifebloom-rite': card('lifebloom-rite', 'Rite de Floraison', 'elves', 'spell', 1, { rarity: 'starter', art: '🌸✦🌸', text: 'Soigne ton héros de 4 et une unité alliée de 2.', effect: 'heal' }),
-    'grace-of-elm': card('grace-of-elm', 'Grâce de l’Orme', 'elves', 'spell', 2, { rarity: 'starter', art: '🍃✦🍃', text: 'Donne +1/+1 à une unité alliée.', effect: 'buff', attackBuff: 1, healthBuff: 1 }),
-    'stag-sentinel': card('stag-sentinel', 'Sentinelle-Cerf', 'elves', 'unit', 4, { attack: 3, health: 5, rarity: 'starter', art: '🦌✦🦌', text: 'Provocation. Noble et pénible à passer.', taunt: true }),
-    'priestess-lumen': card('priestess-lumen', 'Prêtresse Lumen', 'elves', 'unit', 4, { attack: 3, health: 4, rarity: 'rare', art: '👑✦👑', text: 'Cri de guerre : soigne ton héros de 3 et pioche 1.', battlecryHealHero: 3, battlecryDraw: 1 }),
-    'starfall-lance': card('starfall-lance', 'Lance d’Étoiles', 'elves', 'spell', 3, { rarity: 'rare', art: '✨✦✨', text: 'Inflige 4 dégâts à une cible.', effect: 'damage', amount: 4 }),
-    'ancient-hart': card('ancient-hart', 'Grand Cerf Ancien', 'elves', 'unit', 6, { attack: 5, health: 7, rarity: 'rare', art: '🌳✦🌳', text: 'Cri de guerre : soigne ton héros de 3.', battlecryHealHero: 3 })
+    'dawn-scout': card('dawn-scout', 'Éclaireuse de l’Aube', 'elves', 'unit', 1, {
+      attack: 1, health: 2, rarity: 'starter', art: '✦🏹✦',
+      text: 'Une petite présence propre pour ouvrir le tempo.',
+      battlecryHealHero: 1
+    }),
+    'lifebloom-rite': card('lifebloom-rite', 'Rite de Floraison', 'elves', 'spell', 1, {
+      rarity: 'starter', art: '🌸✦🌸',
+      text: 'Soigne ton héros de 4 et une unité alliée de 2.', effect: 'heal'
+    }),
+    'grove-warden': card('grove-warden', 'Gardien du Bosquet', 'elves', 'unit', 2, {
+      attack: 2, health: 3, rarity: 'starter', art: '🌿✦🌿',
+      text: 'Une carte de table très propre. Tu poses, ça stabilise.'
+    }),
+    'grace-of-elm': card('grace-of-elm', 'Grâce de l’Orme', 'elves', 'spell', 2, {
+      rarity: 'starter', art: '🍃✦🍃',
+      text: 'Donne +1/+1 à une unité alliée et pioche 1 si elle survit.', effect: 'buffDraw', attackBuff: 1, healthBuff: 1
+    }),
+    'sunlance-archer': card('sunlance-archer', 'Archer Solariel', 'elves', 'unit', 3, {
+      attack: 3, health: 2, rarity: 'starter', art: '☀🏹☀',
+      text: 'Peut attaquer les unités immédiatement.', canAttackUnitsOnSummon: true
+    }),
+    'stag-sentinel': card('stag-sentinel', 'Sentinelle-Cerf', 'elves', 'unit', 4, {
+      attack: 3, health: 5, rarity: 'starter', art: '🦌✦🦌',
+      text: 'Provocation. Très noble, très pénible à passer.', taunt: true
+    }),
+    'priestess-lumen': card('priestess-lumen', 'Prêtresse Lumen', 'elves', 'unit', 4, {
+      attack: 3, health: 4, rarity: 'rare', art: '👑✦👑',
+      text: 'Cri de guerre : soigne ton héros de 3 et pioche 1.', battlecryHealHero: 3, battlecryDraw: 1
+    }),
+    'starfall-lance': card('starfall-lance', 'Lance d’Étoiles', 'elves', 'spell', 3, {
+      rarity: 'rare', art: '✨✦✨',
+      text: 'Inflige 4 dégâts à une cible.', effect: 'damage', amount: 4
+    }),
+    'ancient-hart': card('ancient-hart', 'Grand Cerf Ancien', 'elves', 'unit', 6, {
+      attack: 5, health: 7, rarity: 'rare', art: '🌳✦🌳',
+      text: 'Cri de guerre : soigne ton héros de 3.', battlecryHealHero: 3
+    })
   };
+
+  const CAMPAIGN_TEMPLATE = [
+    {
+      id: 'border-raiders',
+      name: 'Raid sur les Frontières',
+      enemyFaction: 'ourakan',
+      reward: 90,
+      enemyHpBonus: 0,
+      text: 'Une escarmouche sale pour lancer la route.',
+      modifier: 'Le héros ennemi commence avec +1 mana au tour 1.'
+    },
+    {
+      id: 'glass-pass',
+      name: 'Le Col de Verre',
+      enemyFaction: 'dwarves',
+      reward: 130,
+      enemyHpBonus: 4,
+      text: 'Un mur nain au milieu du chemin. Normal, tu veux passer.',
+      modifier: 'Le héros ennemi commence avec 34 PV.'
+    },
+    {
+      id: 'sun-court',
+      name: 'Le Tribunal Solaire',
+      enemyFaction: 'elves',
+      reward: 180,
+      enemyHpBonus: 6,
+      text: 'Premier boss de route. Raffiné, agaçant, lumineux.',
+      modifier: 'Le héros ennemi pioche 1 carte de plus en ouverture.'
+    }
+  ];
 
   const state = {
     save: loadSave(),
@@ -111,14 +225,16 @@
     enemyActing: false,
     lastAction: null,
     fxBursts: [],
-    message: 'Choisis une maison, gagne des gemmes, invoque du lourd.',
-    summonResult: []
+    message: 'Choisis une maison, affine ton deck, puis va chercher la couronne.',
+    summonResult: [],
+    deckbuilderFaction: null
   };
 
   let lastFxActionKey = null;
   let fxIdCounter = 0;
 
   document.addEventListener('DOMContentLoaded', () => {
+    normalizeSave();
     render();
     document.body.addEventListener('click', handleClick);
     document.body.addEventListener('dragstart', handleDragStart);
@@ -134,23 +250,94 @@
   function loadSave() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
-      const parsed = raw ? JSON.parse(raw) : {};
-      const unlocked = {};
-      Object.values(FACTIONS).forEach((faction) => faction.starter.forEach((id) => { unlocked[id] = true; }));
-      Object.assign(unlocked, parsed.unlocked || {});
-      return {
-        wins: parsed.wins || 0,
-        losses: parsed.losses || 0,
-        gems: parsed.gems ?? 360,
-        selectedFaction: parsed.selectedFaction || 'dwarves',
-        unlocked,
-        lastVersion: VERSION.number,
-        lastSummon: parsed.lastSummon || []
-      };
+      return raw ? JSON.parse(raw) : {};
     } catch {
-      const unlocked = {};
-      Object.values(FACTIONS).forEach((faction) => faction.starter.forEach((id) => { unlocked[id] = true; }));
-      return { wins: 0, losses: 0, gems: 360, selectedFaction: 'dwarves', unlocked, lastVersion: VERSION.number, lastSummon: [] };
+      return {};
+    }
+  }
+
+  function normalizeSave() {
+    const unlocked = {};
+    Object.keys(CARD_LIBRARY).forEach((id) => { unlocked[id] = false; });
+    ['dwarves', 'ourakan', 'elves'].forEach((factionId) => defaultStarterIds(factionId).forEach((id) => { unlocked[id] = true; }));
+    Object.assign(unlocked, state.save.unlocked || {});
+
+    state.save = {
+      wins: state.save.wins || 0,
+      losses: state.save.losses || 0,
+      gems: state.save.gems ?? 420,
+      selectedFaction: state.save.selectedFaction || 'dwarves',
+      unlocked,
+      lastVersion: VERSION.number,
+      lastSummon: state.save.lastSummon || [],
+      decks: state.save.decks || {},
+      campaign: state.save.campaign || defaultCampaignState()
+    };
+
+    Object.keys(FACTIONS).forEach((factionId) => {
+      if (!state.save.decks[factionId]) {
+        state.save.decks[factionId] = buildDefaultDeckConfig(factionId);
+      }
+    });
+
+    state.deckbuilderFaction = state.save.selectedFaction;
+    saveState();
+  }
+
+  function defaultCampaignState() {
+    return {
+      act: 1,
+      currentNode: 0,
+      completedRuns: 0,
+      crownFragments: 0,
+      lastClearedNode: null
+    };
+  }
+
+  function defaultStarterIds(factionId) {
+    return Object.values(CARD_LIBRARY)
+      .filter((cardData) => cardData.faction === factionId && cardData.rarity === 'starter')
+      .map((cardData) => cardData.id);
+  }
+
+  function buildDefaultDeckConfig(factionId) {
+    const counts = {};
+    const factionCards = getFactionCards(factionId);
+    factionCards.forEach((cardData) => {
+      if (!state.save?.unlocked?.[cardData.id]) return;
+      if (cardData.rarity === 'starter') counts[cardData.id] = cardData.type === 'spell' ? 2 : 2;
+      if (cardData.rarity === 'rare') counts[cardData.id] = 0;
+    });
+    trimDeckConfig(factionId, counts);
+    return counts;
+  }
+
+  function trimDeckConfig(factionId, counts) {
+    const factionCards = getFactionCards(factionId).filter((cardData) => state.save.unlocked[cardData.id]);
+    let total = Object.values(counts).reduce((sum, value) => sum + value, 0);
+    if (total < DECK_TARGET) {
+      const fillers = factionCards.filter((cardData) => cardData.rarity === 'starter').sort((a, b) => a.cost - b.cost);
+      let cursor = 0;
+      while (total < DECK_TARGET && fillers.length) {
+        const cardData = fillers[cursor % fillers.length];
+        const max = maxCopies(cardData);
+        const current = counts[cardData.id] || 0;
+        if (current < max) {
+          counts[cardData.id] = current + 1;
+          total += 1;
+        }
+        cursor += 1;
+        if (cursor > 100) break;
+      }
+    }
+    if (total > DECK_TARGET) {
+      const removable = factionCards.slice().sort((a, b) => b.cost - a.cost || (b.rarity === 'rare') - (a.rarity === 'rare'));
+      removable.forEach((cardData) => {
+        while (total > DECK_TARGET && (counts[cardData.id] || 0) > 0) {
+          counts[cardData.id] -= 1;
+          total -= 1;
+        }
+      });
     }
   }
 
@@ -158,28 +345,79 @@
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state.save));
   }
 
+  function getFactionCards(factionId) {
+    return Object.values(CARD_LIBRARY)
+      .filter((cardData) => cardData.faction === factionId)
+      .sort((a, b) => a.cost - b.cost || a.name.localeCompare(b.name));
+  }
+
+  function getDeckConfig(factionId) {
+    return state.save.decks[factionId] || (state.save.decks[factionId] = buildDefaultDeckConfig(factionId));
+  }
+
+  function buildDeckFromConfig(factionId) {
+    const config = getDeckConfig(factionId);
+    const deck = [];
+    getFactionCards(factionId).forEach((cardData) => {
+      const copies = config[cardData.id] || 0;
+      for (let i = 0; i < copies; i += 1) deck.push(cardData.id);
+    });
+    return deck;
+  }
+
+  function maxCopies(cardData) {
+    return cardData.rarity === 'rare' ? 1 : 2;
+  }
+
+  function totalDeckCards(factionId) {
+    return Object.values(getDeckConfig(factionId)).reduce((sum, value) => sum + value, 0);
+  }
+
+  function deckReady(factionId) {
+    const total = totalDeckCards(factionId);
+    return total >= DECK_MIN && total <= DECK_MAX;
+  }
+
+  function manaCurve(factionId) {
+    const curve = { 1: 0, 2: 0, 3: 0, 4: 0, '5+': 0 };
+    buildDeckFromConfig(factionId).forEach((id) => {
+      const cost = CARD_LIBRARY[id].cost;
+      if (cost >= 5) curve['5+'] += 1;
+      else curve[cost] += 1;
+    });
+    return curve;
+  }
+
+  function currentCampaignNode() {
+    return CAMPAIGN_TEMPLATE[state.save.campaign.currentNode] || null;
+  }
+
   function handleClick(event) {
-    const target = event.target.closest('[data-action], [data-hand-index], [data-slot-side], [data-unit-id], [data-hero-side], [data-faction]');
+    const target = event.target.closest('[data-action], [data-hand-index], [data-slot-side], [data-unit-id], [data-hero-side], [data-faction], [data-card-id], [data-deck-faction]');
     if (!target) return;
     const action = target.dataset.action;
 
-    if (target.dataset.faction) {
-      selectFaction(target.dataset.faction);
-      return;
-    }
+    if (target.dataset.faction && !action) return selectFaction(target.dataset.faction);
+    if (target.dataset.deckFaction) return switchDeckbuilderFaction(target.dataset.deckFaction);
 
     if (state.enemyActing && !['go-home'].includes(action)) return;
 
     if (action === 'open-home') return openScreen('home');
+    if (action === 'open-campaign') return openScreen('campaign');
     if (action === 'open-summon') return openScreen('summon');
     if (action === 'open-collection') return openScreen('collection');
-    if (action === 'start-match') return startMatch();
+    if (action === 'open-deckbuilder') return openScreen('deckbuilder');
+    if (action === 'start-campaign') return startCampaignBattle();
+    if (action === 'start-skirmish') return startSkirmish();
     if (action === 'end-turn') return endPlayerTurn();
-    if (action === 'restart-match') return startMatch();
+    if (action === 'restart-match') return startCampaignBattle();
     if (action === 'hero-power') return useHeroPower();
     if (action === 'confirm-mulligan') return confirmMulligan();
     if (action === 'summon-pack') return summonPack();
     if (action === 'go-home') return goHome();
+    if (action === 'deck-add') return adjustDeckCard(target.dataset.cardId, 1);
+    if (action === 'deck-remove') return adjustDeckCard(target.dataset.cardId, -1);
+    if (action === 'deck-reset') return resetDeck(state.deckbuilderFaction);
 
     if (target.dataset.handIndex !== undefined) return onHandCardClick(Number(target.dataset.handIndex));
     if (target.dataset.slotSide) return onBoardSlotClick(target.dataset.slotSide, Number(target.dataset.slotIndex));
@@ -191,14 +429,14 @@
     const cardEl = event.target.closest('[data-hand-index]');
     if (!cardEl || state.screen !== 'match' || state.match?.activeSide !== 'player') return;
     const index = Number(cardEl.dataset.handIndex);
-    const card = getPlayerCard(index);
-    if (!card || card.type !== 'unit' || state.match.player.mana < card.cost) {
+    const cardData = getPlayerCard(index);
+    if (!cardData || cardData.type !== 'unit' || state.match.player.mana < cardData.cost) {
       event.preventDefault();
       return;
     }
     state.draggingHandIndex = index;
     state.selectedHandIndex = index;
-    state.message = `Glisse ${card.name} sur un slot libre.`;
+    state.message = `Glisse ${cardData.name} sur un slot libre.`;
     event.dataTransfer.effectAllowed = 'move';
     event.dataTransfer.setData('text/plain', String(index));
     render();
@@ -222,26 +460,69 @@
     if (!slot || state.draggingHandIndex == null || slot.dataset.slotSide !== 'player') return;
     event.preventDefault();
     const handIndex = Number(event.dataTransfer.getData('text/plain') || state.draggingHandIndex);
-    const card = getPlayerCard(handIndex);
+    const cardData = getPlayerCard(handIndex);
     state.draggingHandIndex = null;
-    if (card?.type === 'unit') summonUnit(handIndex, Number(slot.dataset.slotIndex));
+    if (cardData?.type === 'unit') summonUnit(handIndex, Number(slot.dataset.slotIndex));
   }
 
   function openScreen(screen) {
     state.screen = screen;
-    state.message = screen === 'summon'
-      ? 'Les gemmes servent à tirer de nouvelles cartes.'
-      : screen === 'collection'
-        ? 'Ta collection commande ton deck de départ.'
-        : 'Choisis une maison puis retourne casser des gens.';
+    if (screen === 'deckbuilder') state.deckbuilderFaction = state.save.selectedFaction;
+    state.message = {
+      home: 'Le domaine est calme. Profites-en pour préparer la suite.',
+      campaign: 'La route vers la couronne commence ici.',
+      summon: 'Les gemmes servent à appeler de nouvelles cartes.',
+      collection: 'Chaque carte débloquée nourrit tes options.',
+      deckbuilder: 'Tu construis enfin un vrai deck, pas juste un tas de cartes.'
+    }[screen] || state.message;
     render();
   }
 
   function selectFaction(factionId) {
     if (!FACTIONS[factionId]) return;
     state.save.selectedFaction = factionId;
+    state.deckbuilderFaction = factionId;
     saveState();
     state.message = `${FACTIONS[factionId].name} sélectionnée.`;
+    render();
+  }
+
+  function switchDeckbuilderFaction(factionId) {
+    if (!FACTIONS[factionId]) return;
+    state.deckbuilderFaction = factionId;
+    state.message = `Deckbuilder sur ${FACTIONS[factionId].name}.`;
+    render();
+  }
+
+  function adjustDeckCard(cardId, delta) {
+    const factionId = state.deckbuilderFaction;
+    const cardData = CARD_LIBRARY[cardId];
+    if (!cardData || cardData.faction !== factionId || !state.save.unlocked[cardId]) return;
+    const config = getDeckConfig(factionId);
+    const current = config[cardId] || 0;
+    const next = Math.max(0, Math.min(maxCopies(cardData), current + delta));
+    if (next === current) return;
+
+    const total = totalDeckCards(factionId) - current + next;
+    if (total > DECK_MAX) {
+      state.message = `Deck plein. Max ${DECK_MAX} cartes.`;
+      return render();
+    }
+
+    config[cardId] = next;
+    if (total < DECK_MIN) {
+      state.message = `Deck en construction : ${total}/${DECK_TARGET}.`;
+    } else {
+      state.message = `Deck ${FACTIONS[factionId].short} mis à jour : ${total} cartes.`;
+    }
+    saveState();
+    render();
+  }
+
+  function resetDeck(factionId) {
+    state.save.decks[factionId] = buildDefaultDeckConfig(factionId);
+    saveState();
+    state.message = `Deck ${FACTIONS[factionId].short} réinitialisé.`;
     render();
   }
 
@@ -250,12 +531,50 @@
     state.match = null;
     state.enemyActing = false;
     state.lastAction = null;
-    state.message = 'Retour au domaine. On prépare la suite.';
+    state.message = 'Retour au domaine. On ajuste, puis on repart.';
     render();
   }
 
-  function startMatch() {
-    state.match = createMatch();
+  function startSkirmish() {
+    if (!deckReady(state.save.selectedFaction)) {
+      state.message = 'Ton deck n’est pas prêt. Va voir le deckbuilder.';
+      return render();
+    }
+    state.match = createMatch({
+      mode: 'skirmish',
+      enemyFactionId: randomEnemyFaction(state.save.selectedFaction),
+      reward: 100,
+      encounterName: 'Escarmouche libre',
+      encounterText: 'Un duel hors campagne pour tester ton deck.'
+    });
+    enterMulligan();
+  }
+
+  function startCampaignBattle() {
+    if (!deckReady(state.save.selectedFaction)) {
+      state.message = 'Ton deck n’est pas prêt. Passe par le deckbuilder avant la campagne.';
+      return render();
+    }
+    const node = currentCampaignNode();
+    if (!node) {
+      state.message = 'Acte terminé. La prochaine suite attend encore d’être écrite.';
+      return render();
+    }
+    state.match = createMatch({
+      mode: 'campaign',
+      enemyFactionId: node.enemyFaction,
+      reward: node.reward,
+      encounterName: node.name,
+      encounterText: node.text,
+      enemyHpBonus: node.enemyHpBonus || 0,
+      enemyBonusDraw: node.id === 'sun-court' ? 1 : 0,
+      enemyBonusManaAtStart: node.id === 'border-raiders' ? 1 : 0,
+      campaignNodeId: node.id
+    });
+    enterMulligan();
+  }
+
+  function enterMulligan() {
     state.screen = 'mulligan';
     state.selectedHandIndex = null;
     state.selectedAttackerId = null;
@@ -267,15 +586,19 @@
     render();
   }
 
-  function createMatch() {
+  function createMatch(options) {
     const playerFaction = FACTIONS[state.save.selectedFaction];
-    const enemyFactionId = randomEnemyFaction(state.save.selectedFaction);
-    const enemyFaction = FACTIONS[enemyFactionId];
-    const player = createHero('player', playerFaction.hero, playerFaction.id, buildDeckFromCollection(playerFaction.id));
+    const enemyFaction = FACTIONS[options.enemyFactionId];
+    const player = createHero('player', playerFaction.hero, playerFaction.id, buildDeckFromConfig(playerFaction.id));
     const enemy = createHero('enemy', enemyFaction.hero, enemyFaction.id, buildEnemyDeck(enemyFaction.id));
 
+    if (options.enemyHpBonus) {
+      enemy.hp += options.enemyHpBonus;
+      enemy.maxHp += options.enemyHpBonus;
+    }
+
     drawCards(player, 4);
-    drawCards(enemy, 4);
+    drawCards(enemy, 4 + (options.enemyBonusDraw || 0));
 
     return {
       turn: 1,
@@ -284,8 +607,13 @@
       enemy,
       over: false,
       winner: null,
-      reward: 0,
-      log: [`${GAME_NAME} // ${playerFaction.short} contre ${enemyFaction.short}.`]
+      reward: options.reward,
+      mode: options.mode,
+      encounterName: options.encounterName,
+      encounterText: options.encounterText,
+      campaignNodeId: options.campaignNodeId || null,
+      enemyBonusManaAtStart: options.enemyBonusManaAtStart || 0,
+      log: [`${options.encounterName} — ${options.encounterText}`]
     };
   }
 
@@ -299,45 +627,21 @@
       mana: 0,
       manaMax: 0,
       powerUsed: false,
-      deck,
+      deck: shuffle(deck.slice()),
       hand: [],
       discard: [],
       board: Array.from({ length: BOARD_SIZE }, () => null)
     };
   }
 
-  function buildDeckFromCollection(factionId) {
-    const unlocked = Object.keys(CARD_LIBRARY)
-      .map((id) => CARD_LIBRARY[id])
-      .filter((card) => card.faction === factionId && state.save.unlocked[card.id])
-      .sort((a, b) => a.cost - b.cost || a.name.localeCompare(b.name));
-
-    const deck = [];
-    unlocked.forEach((card) => {
-      const copies = card.rarity === 'rare' ? 1 : 2;
-      for (let i = 0; i < copies; i += 1) deck.push(card.id);
-    });
-
-    if (deck.length < 10) {
-      FACTIONS[factionId].starter.forEach((id) => {
-        if (!deck.includes(id)) deck.push(id);
-      });
-      while (deck.length < 10) deck.push(FACTIONS[factionId].starter[deck.length % FACTIONS[factionId].starter.length]);
-    }
-
-    return shuffle(deck.slice());
-  }
-
   function buildEnemyDeck(factionId) {
-    const cards = Object.values(CARD_LIBRARY)
-      .filter((card) => card.faction === factionId)
-      .sort((a, b) => a.cost - b.cost);
+    const cards = getFactionCards(factionId);
     const deck = [];
-    cards.forEach((card) => {
-      const copies = card.rarity === 'rare' ? 1 : 2;
-      for (let i = 0; i < copies; i += 1) deck.push(card.id);
+    cards.forEach((cardData) => {
+      const copies = cardData.rarity === 'rare' ? 1 : 2;
+      for (let i = 0; i < copies; i += 1) deck.push(cardData.id);
     });
-    return shuffle(deck);
+    return deck;
   }
 
   function randomEnemyFaction(exclude) {
@@ -347,13 +651,13 @@
 
   function summonPack() {
     if (state.save.gems < SUMMON_COST) {
-      state.message = 'Pas assez de gemmes. Va gagner une baston.';
+      state.message = 'Pas assez de gemmes. Va gagner une bataille.';
       return render();
     }
 
-    const locked = Object.values(CARD_LIBRARY).filter((card) => !state.save.unlocked[card.id]);
+    const locked = Object.values(CARD_LIBRARY).filter((cardData) => !state.save.unlocked[cardData.id]);
     if (!locked.length) {
-      state.message = 'Collection complète. Oui, tu as déjà tout pillé.';
+      state.message = 'Collection complète. Tu as déjà pillé la cave.';
       return render();
     }
 
@@ -362,21 +666,25 @@
     const pool = locked.slice();
     while (result.length < Math.min(3, pool.length)) {
       const weighted = [];
-      pool.forEach((card) => {
-        const weight = card.faction === state.save.selectedFaction ? 3 : 1;
-        for (let i = 0; i < weight; i += 1) weighted.push(card);
+      pool.forEach((cardData) => {
+        const weight = cardData.faction === state.save.selectedFaction ? 3 : 1;
+        for (let i = 0; i < weight; i += 1) weighted.push(cardData);
       });
       const picked = weighted[Math.floor(Math.random() * weighted.length)];
       result.push(picked.id);
       state.save.unlocked[picked.id] = true;
-      const index = pool.findIndex((card) => card.id === picked.id);
+      if ((getDeckConfig(picked.faction)[picked.id] || 0) === 0) {
+        const currentTotal = totalDeckCards(picked.faction);
+        if (currentTotal < DECK_TARGET) getDeckConfig(picked.faction)[picked.id] = 1;
+      }
+      const index = pool.findIndex((cardData) => cardData.id === picked.id);
       if (index !== -1) pool.splice(index, 1);
     }
 
     state.save.lastSummon = result;
     state.summonResult = result;
     saveState();
-    state.message = `${result.length} carte(s) appelées dans ton domaine.`;
+    state.message = `${result.length} carte(s) ont rejoint ta collection.`;
     render();
   }
 
@@ -396,21 +704,21 @@
     if (state.screen === 'mulligan') return toggleMulliganCard(index);
     const match = state.match;
     if (!match || match.over || match.activeSide !== 'player') return;
-    const card = getPlayerCard(index);
-    if (!card) return;
-    if (match.player.mana < card.cost) {
+    const cardData = getPlayerCard(index);
+    if (!cardData) return;
+    if (match.player.mana < cardData.cost) {
       state.message = 'Pas assez de mana.';
       return render();
     }
-    if (card.type === 'unit') {
+    if (cardData.type === 'unit') {
       state.selectedHandIndex = state.selectedHandIndex === index ? null : index;
       state.selectedAttackerId = null;
-      state.message = `Choisis un slot libre pour ${card.name}.`;
+      state.message = `Choisis un slot libre pour ${cardData.name}.`;
       return render();
     }
     state.selectedHandIndex = index;
     state.selectedAttackerId = null;
-    return autoOrTargetedSpell(card);
+    return autoOrTargetedSpell(cardData);
   }
 
   function toggleMulliganCard(index) {
@@ -449,23 +757,24 @@
     state.mulliganSelection = [];
     state.message = 'Tour 1. Prends la table.';
     appendLog(selected.length ? `Mulligan joueur : ${selected.length} carte(s) remplacée(s).` : 'Mulligan joueur : main gardée.');
+    appendLog(`Adversaire : ${enemyRedraw} carte(s) remplacée(s).`);
     render();
   }
 
-  function autoOrTargetedSpell(card) {
-    const targetNeeded = ['damage', 'buff', 'heavyShot'].includes(card.effect);
+  function autoOrTargetedSpell(cardData) {
+    const targetNeeded = ['damage', 'buff', 'heavyShot', 'buffDraw', 'attackBuffHeroHeal'].includes(cardData.effect);
     if (targetNeeded) {
-      state.message = `Choisis une cible pour ${card.name}.`;
+      state.message = `Choisis une cible pour ${cardData.name}.`;
       return render();
     }
-    castSpell(card, null);
+    castSpell(cardData, null);
   }
 
   function onBoardSlotClick(side, slotIndex) {
     if (!state.match || state.match.over || state.match.activeSide !== 'player') return;
     if (side === 'player' && state.selectedHandIndex != null) {
-      const card = getPlayerCard(state.selectedHandIndex);
-      if (card?.type === 'unit') return summonUnit(state.selectedHandIndex, slotIndex);
+      const cardData = getPlayerCard(state.selectedHandIndex);
+      if (cardData?.type === 'unit') return summonUnit(state.selectedHandIndex, slotIndex);
     }
   }
 
@@ -477,10 +786,10 @@
     const enemyUnit = findUnit(match.enemy, unitId);
 
     if (state.selectedHandIndex != null) {
-      const card = getPlayerCard(state.selectedHandIndex);
-      if (card?.type === 'spell') {
+      const cardData = getPlayerCard(state.selectedHandIndex);
+      if (cardData?.type === 'spell') {
         const target = playerUnit ? { kind: 'unit', side: 'player', slot: playerUnit.slot } : enemyUnit ? { kind: 'unit', side: 'enemy', slot: enemyUnit.slot } : null;
-        if (target) return castSpell(card, target);
+        if (target) return castSpell(cardData, target);
       }
     }
 
@@ -502,9 +811,9 @@
     const match = state.match;
     if (!match || match.over) return;
     if (state.selectedHandIndex != null) {
-      const card = getPlayerCard(state.selectedHandIndex);
-      if (card?.type === 'spell' && (card.effect === 'damage' || card.effect === 'heavyShot')) {
-        return castSpell(card, { kind: 'hero', side });
+      const cardData = getPlayerCard(state.selectedHandIndex);
+      if (cardData?.type === 'spell' && (cardData.effect === 'damage' || cardData.effect === 'heavyShot')) {
+        return castSpell(cardData, { kind: 'hero', side });
       }
     }
     if (state.selectedAttackerId && side === 'enemy') return unitAttack({ kind: 'hero', side: 'enemy' });
@@ -518,109 +827,150 @@
     }
 
     const cardId = hero.hand[handIndex];
-    const card = CARD_LIBRARY[cardId];
-    if (!card || card.type !== 'unit' || hero.mana < card.cost) return;
+    const cardData = CARD_LIBRARY[cardId];
+    if (!cardData || cardData.type !== 'unit' || hero.mana < cardData.cost) return;
 
-    hero.mana -= card.cost;
+    hero.mana -= cardData.cost;
     hero.hand.splice(handIndex, 1);
-    hero.board[slotIndex] = createUnitFromCard(card, 'player');
+    hero.board[slotIndex] = createUnitFromCard(cardData, 'player');
     const unit = hero.board[slotIndex];
-    unit.canAttack = Boolean(card.canAttackUnitsOnSummon || card.charge);
-    unit.sleeping = !(card.canAttackUnitsOnSummon || card.charge);
-    unit.canHitHero = Boolean(card.charge);
+    unit.canAttack = Boolean(cardData.canAttackUnitsOnSummon || cardData.charge);
+    unit.sleeping = !(cardData.canAttackUnitsOnSummon || cardData.charge);
+    unit.canHitHero = Boolean(cardData.charge);
     unit.justSummoned = true;
 
-    appendLog(`${hero.name} invoque ${card.name}.`);
-    setAction('summon', { side: 'player', slot: slotIndex, cardId: card.id });
-    resolveBattlecry(hero, card);
+    appendLog(`${hero.name} invoque ${cardData.name}.`);
+    setAction('summon', { side: 'player', slot: slotIndex, cardId: cardData.id });
+    resolveBattlecry(hero, cardData);
     clearSelections();
     cleanupBoards();
     checkGameOver();
     render();
   }
 
-  function resolveBattlecry(hero, card) {
-    if (card.battlecryHealHero) hero.hp = Math.min(hero.maxHp, hero.hp + card.battlecryHealHero);
-    if (card.battlecryDraw) drawCards(hero, card.battlecryDraw);
+  function resolveBattlecry(hero, cardData) {
+    if (cardData.battlecryHealHero) hero.hp = Math.min(hero.maxHp, hero.hp + cardData.battlecryHealHero);
+    if (cardData.battlecryDraw) drawCards(hero, cardData.battlecryDraw);
+    if (cardData.battlecryBuffLowest) {
+      const unit = lowestAttackUnit(hero);
+      if (unit) {
+        unit.attack += cardData.battlecryBuffLowest.attack;
+        unit.health += cardData.battlecryBuffLowest.health;
+        unit.maxHealth += cardData.battlecryBuffLowest.health;
+      }
+    }
+    if (cardData.battlecryBuffAny) {
+      const unit = firstOtherUnit(hero);
+      if (unit) {
+        unit.attack += cardData.battlecryBuffAny.attack;
+        unit.health += cardData.battlecryBuffAny.health;
+        unit.maxHealth += cardData.battlecryBuffAny.health;
+      }
+    }
   }
 
-  function castSpell(card, target) {
+  function castSpell(cardData, target) {
     const hero = state.match.player;
     const handIndex = state.selectedHandIndex;
-    if (handIndex == null || hero.mana < card.cost) return;
+    if (handIndex == null || hero.mana < cardData.cost) return;
 
-    if ((card.effect === 'damage' || card.effect === 'heavyShot') && !target) return;
-    if (card.effect === 'buff' && (!target || target.side !== 'player' || target.kind !== 'unit')) {
+    if ((cardData.effect === 'damage' || cardData.effect === 'heavyShot') && !target) return;
+    if (['buff', 'buffDraw', 'attackBuffHeroHeal'].includes(cardData.effect) && (!target || target.side !== 'player' || target.kind !== 'unit')) {
       state.message = 'Ce sort demande une unité alliée.';
       return render();
     }
 
-    hero.mana -= card.cost;
+    hero.mana -= cardData.cost;
     hero.hand.splice(handIndex, 1);
-    hero.discard.push(card.id);
-    resolveSpell(card, target, 'player');
+    hero.discard.push(cardData.id);
+    resolveSpell(cardData, target, 'player');
     clearSelections();
     cleanupBoards();
     checkGameOver();
     render();
   }
 
-  function resolveSpell(card, target, casterSide) {
+  function resolveSpell(cardData, target, casterSide) {
     const caster = getSide(casterSide);
     const opponent = getSide(casterSide === 'player' ? 'enemy' : 'player');
 
-    if (card.effect === 'heal') {
+    if (cardData.effect === 'heal') {
       caster.hp = Math.min(caster.maxHp, caster.hp + 4);
       const ally = firstDamagedUnit(caster);
       if (ally) ally.health = Math.min(ally.maxHealth, ally.health + 2);
-      appendLog(`${card.name} stabilise ${casterSide === 'player' ? 'ton camp' : 'le camp ennemi'}.`);
-      setAction('spell', { side: casterSide, cardId: card.id, targetSide: casterSide });
+      appendLog(`${cardData.name} stabilise ${casterSide === 'player' ? 'ton camp' : 'le camp ennemi'}.`);
+      setAction('spell', { side: casterSide, cardId: cardData.id, targetSide: casterSide });
     }
 
-    if (card.effect === 'healDraw') {
+    if (cardData.effect === 'healDraw') {
       caster.hp = Math.min(caster.maxHp, caster.hp + 2);
       drawCards(caster, 1);
-      appendLog(`${card.name} donne un second souffle.`);
-      setAction('spell', { side: casterSide, cardId: card.id, targetSide: casterSide });
+      appendLog(`${cardData.name} donne un second souffle.`);
+      setAction('spell', { side: casterSide, cardId: cardData.id, targetSide: casterSide });
     }
 
-    if (card.effect === 'damage') {
-      dealSpellDamage(target, card.amount);
-      appendLog(`${card.name} frappe pour ${card.amount}.`);
-      setAction('spell', { side: casterSide, cardId: card.id, targetSide: target.side, targetKind: target.kind, targetSlot: target.slot ?? null, amount: card.amount });
-    }
-
-    if (card.effect === 'buff') {
-      const unit = getSide(target.side).board[target.slot];
-      if (!unit) return;
-      unit.attack += card.attackBuff;
-      unit.health += card.healthBuff;
-      unit.maxHealth += card.healthBuff;
-      appendLog(`${card.name} renforce ${unit.name}.`);
-      setAction('buff', { side: casterSide, targetSide: target.side, targetSlot: target.slot, cardId: card.id });
-    }
-
-    if (card.effect === 'aoeEnemy') {
-      opponent.board.forEach((unit, index) => {
-        if (unit) damageUnit(opponent, index, card.amount);
-      });
-      appendLog(`${card.name} ratisse toute la ligne adverse.`);
-      setAction('aoe', { side: casterSide, targetSide: opponent.side, cardId: card.id, amount: card.amount });
-    }
-
-    if (card.effect === 'faceDamageDraw') {
-      opponent.hp -= card.amount;
+    if (cardData.effect === 'healDrawLite') {
+      caster.hp = Math.min(caster.maxHp, caster.hp + 1);
       drawCards(caster, 1);
-      appendLog(`${card.name} touche le héros ennemi.`);
-      setAction('spell', { side: casterSide, targetSide: opponent.side, targetKind: 'hero', cardId: card.id, amount: card.amount });
+      appendLog(`${cardData.name} éclaire ta main.`);
+      setAction('spell', { side: casterSide, cardId: cardData.id, targetSide: casterSide });
     }
 
-    if (card.effect === 'heavyShot') {
-      dealSpellDamage(target, card.amount);
-      opponent.hp -= card.splashHero || 0;
-      appendLog(`${card.name} transperce la cible.`);
-      setAction('spell', { side: casterSide, targetSide: target.side, targetKind: target.kind, targetSlot: target.slot ?? null, cardId: card.id, amount: card.amount + (card.splashHero || 0) });
+    if (cardData.effect === 'damage') {
+      dealSpellDamage(target, cardData.amount);
+      appendLog(`${cardData.name} frappe pour ${cardData.amount}.`);
+      setAction('spell', { side: casterSide, cardId: cardData.id, targetSide: target.side, targetKind: target.kind, targetSlot: target.slot ?? null, amount: cardData.amount });
     }
+
+    if (cardData.effect === 'buff') {
+      buffTargetUnit(target, cardData.attackBuff, cardData.healthBuff);
+      appendLog(`${cardData.name} renforce ${targetUnitName(target)}.`);
+      setAction('buff', { side: casterSide, targetSide: target.side, targetSlot: target.slot, cardId: cardData.id });
+    }
+
+    if (cardData.effect === 'buffDraw') {
+      buffTargetUnit(target, cardData.attackBuff, cardData.healthBuff);
+      drawCards(caster, 1);
+      appendLog(`${cardData.name} sublime ${targetUnitName(target)} et remplace la carte.`);
+      setAction('buff', { side: casterSide, targetSide: target.side, targetSlot: target.slot, cardId: cardData.id });
+    }
+
+    if (cardData.effect === 'attackBuffHeroHeal') {
+      buffTargetUnit(target, cardData.attackBuff, 0);
+      caster.hp = Math.min(caster.maxHp, caster.hp + (cardData.healHero || 0));
+      appendLog(`${cardData.name} pousse l’assaut.`);
+      setAction('buff', { side: casterSide, targetSide: target.side, targetSlot: target.slot, cardId: cardData.id });
+    }
+
+    if (cardData.effect === 'aoeEnemy') {
+      opponent.board.forEach((unit, index) => {
+        if (unit) damageUnit(opponent, index, cardData.amount);
+      });
+      appendLog(`${cardData.name} ratisse toute la ligne adverse.`);
+      setAction('aoe', { side: casterSide, targetSide: opponent.side, cardId: cardData.id, amount: cardData.amount });
+    }
+
+    if (cardData.effect === 'aoeEnemyHealHero') {
+      opponent.board.forEach((unit, index) => {
+        if (unit) damageUnit(opponent, index, cardData.amount);
+      });
+      caster.hp = Math.min(caster.maxHp, caster.hp + (cardData.healHero || 0));
+      appendLog(`${cardData.name} nettoie la table et redonne du souffle au héros.`);
+      setAction('aoe', { side: casterSide, targetSide: opponent.side, cardId: cardData.id, amount: cardData.amount });
+    }
+  }
+
+  function buffTargetUnit(target, attack, health) {
+    const unit = getSide(target.side).board[target.slot];
+    if (!unit) return;
+    unit.attack += attack;
+    unit.health += health;
+    unit.maxHealth += health;
+  }
+
+  function targetUnitName(target) {
+    const unit = getSide(target.side).board[target.slot];
+    return unit ? unit.name : 'la cible';
   }
 
   function dealSpellDamage(target, amount) {
@@ -660,11 +1010,10 @@
     if (factionId === 'dwarves') {
       const slot = hero.board.findIndex(Boolean);
       if (slot !== -1) {
-        const unit = hero.board[slot];
-        unit.attack += 1;
-        unit.health += 1;
-        unit.maxHealth += 1;
-        appendLog(`${FACTIONS[factionId].power} renforce ${unit.name}.`);
+        hero.board[slot].attack += 1;
+        hero.board[slot].health += 1;
+        hero.board[slot].maxHealth += 1;
+        appendLog(`${FACTIONS[factionId].power} renforce ${hero.board[slot].name}.`);
         setAction('buff', { side, targetSide: side, targetSlot: slot, cardId: 'hero-power' });
       } else {
         hero.hp = Math.min(hero.maxHp, hero.hp + 2);
@@ -701,7 +1050,7 @@
     const attacker = attackerRef.unit;
     if (!attacker.canAttack) return;
 
-    const enemyTaunts = match.enemy.board.filter((u) => u && u.taunt);
+    const enemyTaunts = match.enemy.board.filter((unit) => unit && unit.taunt);
     if (enemyTaunts.length && !(target.kind === 'unit' && getSide(target.side).board[target.slot]?.taunt)) {
       state.message = 'Une provocation bloque le passage.';
       return render();
@@ -752,6 +1101,10 @@
     const player = match.player;
 
     beginTurn(enemy);
+    if (match.turn === 1 && match.enemyBonusManaAtStart) {
+      enemy.mana = Math.min(MAX_MANA, enemy.mana + match.enemyBonusManaAtStart);
+      appendLog('Bonus de rencontre : l’ennemi ouvre plus vite.');
+    }
     appendLog(`Tour ennemi : ${FACTIONS[enemy.faction].short}.`);
     render();
     await sleep(280);
@@ -790,7 +1143,7 @@
         enemy.mana -= play.card.cost;
         enemy.hand.splice(play.handIndex, 1);
         enemy.discard.push(play.card.id);
-        resolveSpell(play.card, play.target, 'enemy');
+        resolveEnemySpell(play.card, play.target);
         render();
         await sleep(280);
       }
@@ -849,6 +1202,62 @@
     render();
   }
 
+  function chooseEnemyPlay() {
+    const enemy = state.match.enemy;
+    const player = state.match.player;
+    const affordable = enemy.hand
+      .map((id, handIndex) => ({ card: CARD_LIBRARY[id], handIndex }))
+      .filter(({ card }) => card.cost <= enemy.mana);
+    if (!affordable.length) return null;
+
+    affordable.sort((a, b) => scoreEnemyPlay(b.card, player) - scoreEnemyPlay(a.card, player) || b.card.cost - a.card.cost || (b.card.type === 'unit') - (a.card.type === 'unit'));
+
+    for (const item of affordable) {
+      if (item.card.type === 'unit' && firstFreeSlot(enemy) !== -1) return { ...item, kind: 'unit' };
+      if (item.card.type === 'spell') {
+        const target = chooseEnemySpellTarget(item.card);
+        if (target || ['heal', 'aoeEnemy', 'healDraw', 'healDrawLite', 'aoeEnemyHealHero'].includes(item.card.effect)) return { ...item, kind: 'spell', target };
+      }
+    }
+    return null;
+  }
+
+  function scoreEnemyPlay(cardData, player) {
+    let score = cardData.cost;
+    if (cardData.type === 'unit') score += cardData.attack + cardData.health * 0.7 + (cardData.taunt ? 1.8 : 0) + (cardData.charge ? 2.5 : 0);
+    if (cardData.effect === 'damage') score += player.hp <= cardData.amount ? 8 : 3;
+    if (cardData.effect === 'aoeEnemy' || cardData.effect === 'aoeEnemyHealHero') score += state.match.player.board.filter(Boolean).length * 2;
+    if (cardData.effect === 'healDraw' || cardData.effect === 'healDrawLite') score += 3;
+    if (cardData.battlecryDraw) score += 2;
+    if (cardData.battlecryHealHero && state.match.enemy.hp <= 20) score += 2;
+    return score;
+  }
+
+  function chooseEnemySpellTarget(cardData) {
+    const player = state.match.player;
+    const enemy = state.match.enemy;
+
+    if (cardData.effect === 'damage') {
+      if (player.hp <= cardData.amount) return { kind: 'hero', side: 'player' };
+      const lethalSlot = player.board.findIndex((unit) => unit && unit.health <= cardData.amount);
+      if (lethalSlot !== -1) return { kind: 'unit', side: 'player', slot: lethalSlot };
+      const targetUnitSlot = player.board.findIndex(Boolean);
+      if (targetUnitSlot !== -1) return { kind: 'unit', side: 'player', slot: targetUnitSlot };
+      return { kind: 'hero', side: 'player' };
+    }
+
+    if (['buff', 'buffDraw', 'attackBuffHeroHeal'].includes(cardData.effect)) {
+      const slot = enemy.board.findIndex(Boolean);
+      return slot !== -1 ? { kind: 'unit', side: 'enemy', slot } : null;
+    }
+
+    return null;
+  }
+
+  function resolveEnemySpell(cardData, target) {
+    resolveSpell(cardData, target, 'enemy');
+  }
+
   function beginTurn(hero) {
     hero.manaMax = Math.min(MAX_MANA, hero.manaMax + 1);
     hero.mana = hero.manaMax;
@@ -864,60 +1273,6 @@
       unit.canAttack = true;
       unit.canHitHero = true;
     });
-  }
-
-  function chooseEnemyPlay() {
-    const enemy = state.match.enemy;
-    const player = state.match.player;
-    const affordable = enemy.hand
-      .map((id, handIndex) => ({ card: CARD_LIBRARY[id], handIndex }))
-      .filter(({ card }) => card.cost <= enemy.mana);
-    if (!affordable.length) return null;
-
-    affordable.sort((a, b) => scoreEnemyPlay(b.card, player) - scoreEnemyPlay(a.card, player) || b.card.cost - a.card.cost || (b.card.type === 'unit') - (a.card.type === 'unit'));
-
-    for (const item of affordable) {
-      if (item.card.type === 'unit' && firstFreeSlot(enemy) !== -1) return { ...item, kind: 'unit' };
-      if (item.card.type === 'spell') {
-        const target = chooseEnemySpellTarget(item.card);
-        if (target || ['heal', 'aoeEnemy', 'faceDamageDraw', 'healDraw'].includes(item.card.effect)) return { ...item, kind: 'spell', target };
-      }
-    }
-    return null;
-  }
-
-  function scoreEnemyPlay(card, player) {
-    let score = card.cost;
-    if (card.type === 'unit') score += card.attack + card.health * 0.7 + (card.taunt ? 1.8 : 0) + (card.charge ? 2.5 : 0);
-    if (card.effect === 'damage') score += player.hp <= card.amount ? 8 : 3;
-    if (card.effect === 'heavyShot') score += player.hp <= card.amount + (card.splashHero || 0) ? 10 : 5;
-    if (card.effect === 'aoeEnemy') score += state.match.player.board.filter(Boolean).length * 2;
-    if (card.effect === 'healDraw') score += 3;
-    if (card.effect === 'faceDamageDraw') score += 4;
-    if (card.battlecryDraw) score += 2;
-    if (card.battlecryHealHero && state.match.enemy.hp <= 20) score += 2;
-    return score;
-  }
-
-  function chooseEnemySpellTarget(card) {
-    const player = state.match.player;
-    const enemy = state.match.enemy;
-
-    if (card.effect === 'damage' || card.effect === 'heavyShot') {
-      if (player.hp <= card.amount + (card.splashHero || 0)) return { kind: 'hero', side: 'player' };
-      const lethalSlot = player.board.findIndex((unit) => unit && unit.health <= card.amount);
-      if (lethalSlot !== -1) return { kind: 'unit', side: 'player', slot: lethalSlot };
-      const targetUnitSlot = player.board.findIndex(Boolean);
-      if (targetUnitSlot !== -1) return { kind: 'unit', side: 'player', slot: targetUnitSlot };
-      return { kind: 'hero', side: 'player' };
-    }
-
-    if (card.effect === 'buff') {
-      const slot = enemy.board.findIndex(Boolean);
-      return slot !== -1 ? { kind: 'unit', side: 'enemy', slot } : null;
-    }
-
-    return null;
   }
 
   function damageUnit(sideState, slot, amount) {
@@ -944,6 +1299,20 @@
     });
   }
 
+  function rewardCampaignProgress(match) {
+    if (match.mode !== 'campaign') return;
+    state.save.campaign.lastClearedNode = match.campaignNodeId;
+    state.save.campaign.currentNode += 1;
+    if (state.save.campaign.currentNode >= CAMPAIGN_TEMPLATE.length) {
+      state.save.campaign.completedRuns += 1;
+      state.save.campaign.crownFragments += 1;
+      state.save.campaign.currentNode = 0;
+      state.save.campaign.act = 2;
+      state.save.gems += 80;
+      state.message = 'Acte I terminé. Tu prends un fragment de couronne et 80 gemmes bonus.';
+    }
+  }
+
   function checkGameOver() {
     const match = state.match;
     if (!match) return false;
@@ -953,39 +1322,37 @@
       match.enemy.hp = 0;
       match.over = true;
       match.winner = 'enemy';
-      match.reward = 60;
       state.save.losses += 1;
-      state.save.gems += match.reward;
+      state.save.gems += Math.floor(match.reward * 0.5);
       saveState();
       state.screen = 'end';
       state.enemyActing = false;
-      state.message = 'Double KO. Tu perds sur la paperasse, mais tu grattes des gemmes.';
+      state.message = 'Double KO. Tu perds le duel, mais tu sauves quelques gemmes.';
       return true;
     }
     if (match.enemy.hp <= 0) {
       match.enemy.hp = 0;
       match.over = true;
       match.winner = 'player';
-      match.reward = 140;
       state.save.wins += 1;
       state.save.gems += match.reward;
+      rewardCampaignProgress(match);
       saveState();
       state.screen = 'end';
       state.enemyActing = false;
-      state.message = 'Victoire. Le domaine grossit.';
+      if (match.mode !== 'campaign') state.message = 'Victoire. Le deck a fait le sale boulot.';
       return true;
     }
     if (match.player.hp <= 0) {
       match.player.hp = 0;
       match.over = true;
       match.winner = 'enemy';
-      match.reward = 60;
       state.save.losses += 1;
-      state.save.gems += match.reward;
+      state.save.gems += Math.floor(match.reward * 0.5);
       saveState();
       state.screen = 'end';
       state.enemyActing = false;
-      state.message = 'Défaite. Au moins tu repars avec des gemmes.';
+      state.message = 'Défaite. Va refaire le deck ou la collection, il y a du taf.';
       return true;
     }
     return false;
@@ -1027,6 +1394,14 @@
     return hero.board.find((unit) => unit && unit.health < unit.maxHealth) || null;
   }
 
+  function lowestAttackUnit(hero) {
+    return hero.board.filter(Boolean).sort((a, b) => a.attack - b.attack)[0] || null;
+  }
+
+  function firstOtherUnit(hero) {
+    return hero.board.find(Boolean) || null;
+  }
+
   function getPlayerCard(index) {
     const id = state.match?.player?.hand[index];
     return id ? CARD_LIBRARY[id] : null;
@@ -1038,7 +1413,7 @@
 
   function appendLog(line) {
     state.match.log.push(line);
-    state.match.log = state.match.log.slice(-16);
+    state.match.log = state.match.log.slice(-18);
   }
 
   function clearSelections() {
@@ -1064,31 +1439,27 @@
   }
 
   function totalUnlocked(factionId) {
-    return Object.values(CARD_LIBRARY).filter((card) => card.faction === factionId && state.save.unlocked[card.id]).length;
-  }
-
-  function factionCards(factionId) {
-    return Object.values(CARD_LIBRARY).filter((card) => card.faction === factionId).sort((a, b) => a.cost - b.cost || a.name.localeCompare(b.name));
+    return getFactionCards(factionId).filter((cardData) => state.save.unlocked[cardData.id]).length;
   }
 
   function factionMeta(factionId) {
     return FACTIONS[factionId] || FACTIONS.dwarves;
   }
 
-  function rarityLabel(card) {
-    return card.rarity === 'rare' ? 'Relique' : 'Base';
+  function rarityLabel(cardData) {
+    return cardData.rarity === 'rare' ? 'Relique' : 'Base';
   }
 
   function actionSpotlight() {
     const action = state.lastAction;
     if (!action) return 'Aucune action marquante pour le moment.';
-    const card = action.cardId && CARD_LIBRARY[action.cardId] ? CARD_LIBRARY[action.cardId].name : action.cardId === 'hero-power' ? 'Pouvoir de héros' : 'Action';
+    const cardName = action.cardId && CARD_LIBRARY[action.cardId] ? CARD_LIBRARY[action.cardId].name : action.cardId === 'hero-power' ? 'Pouvoir de héros' : 'Action';
     const actor = action.side === 'player' ? 'Toi' : 'Ennemi';
-    if (action.type === 'summon') return `${actor} invoque ${card}.`;
+    if (action.type === 'summon') return `${actor} invoque ${cardName}.`;
     if (action.type === 'attack') return `${actor} frappe pour ${action.amount ?? '?'} dégâts.`;
-    if (action.type === 'buff') return `${actor} active ${card}.`;
-    if (action.type === 'spell') return `${actor} lance ${card}.`;
-    if (action.type === 'aoe') return `${actor} arrose toute la table avec ${card}.`;
+    if (action.type === 'buff') return `${actor} active ${cardName}.`;
+    if (action.type === 'spell') return `${actor} lance ${cardName}.`;
+    if (action.type === 'aoe') return `${actor} arrose toute la table avec ${cardName}.`;
     return `${actor} agit.`;
   }
 
@@ -1101,8 +1472,8 @@
 
   function validSpellTarget(cardData, side, kind = 'unit') {
     if (!cardData || cardData.type !== 'spell') return false;
-    if (cardData.effect === 'buff') return side === 'player' && kind === 'unit';
-    if (cardData.effect === 'damage' || cardData.effect === 'heavyShot') return side === 'enemy';
+    if (['buff', 'buffDraw', 'attackBuffHeroHeal'].includes(cardData.effect)) return side === 'player' && kind === 'unit';
+    if (cardData.effect === 'damage') return side === 'enemy';
     return false;
   }
 
@@ -1125,7 +1496,7 @@
     }
 
     if (cardData?.type === 'spell' && validSpellTarget(cardData, side, 'unit')) {
-      return cardData.effect === 'buff' ? 'friendly-target' : 'targetable';
+      return ['buff', 'buffDraw', 'attackBuffHeroHeal'].includes(cardData.effect) ? 'friendly-target' : 'targetable';
     }
 
     return '';
@@ -1139,7 +1510,7 @@
       if (!taunts.length) return 'targetable';
       return 'dimmed';
     }
-    if (cardData?.type === 'spell' && validSpellTarget(cardData, side, 'hero')) return 'targetable';
+    if (cardData?.type === 'spell' && cardData.effect === 'damage' && side === 'enemy') return 'targetable';
     return '';
   }
 
@@ -1236,9 +1607,12 @@
         <div class="shell-aura shell-aura-left"></div>
         <div class="shell-aura shell-aura-right"></div>
         ${renderTopbar()}
+        ${renderNav()}
         ${state.screen === 'home' ? renderHome() : ''}
+        ${state.screen === 'campaign' ? renderCampaign() : ''}
         ${state.screen === 'summon' ? renderSummon() : ''}
         ${state.screen === 'collection' ? renderCollection() : ''}
+        ${state.screen === 'deckbuilder' ? renderDeckbuilder() : ''}
         ${state.screen === 'mulligan' ? renderMulligan() : ''}
         ${state.screen === 'match' ? renderMatch() : ''}
         ${state.screen === 'end' ? renderEnd() : ''}
@@ -1260,6 +1634,7 @@
           <div class="stat-pill">Victoires <strong>${state.save.wins}</strong></div>
           <div class="stat-pill">Défaites <strong>${state.save.losses}</strong></div>
           <div class="stat-pill">Maison <strong>${factionMeta(state.save.selectedFaction).short}</strong></div>
+          <div class="stat-pill">Fragments <strong>${state.save.campaign.crownFragments}</strong></div>
         </div>
       </header>
     `;
@@ -1269,27 +1644,31 @@
     return `
       <div class="nav-row">
         <button class="secondary" data-action="open-home">Domaine</button>
+        <button class="secondary" data-action="open-campaign">Campagne</button>
+        <button class="secondary" data-action="open-deckbuilder">Deckbuilder</button>
         <button class="secondary" data-action="open-summon">Invocation</button>
         <button class="secondary" data-action="open-collection">Collection</button>
-        <button class="primary" data-action="start-match">Lancer un combat</button>
+        <button class="primary" data-action="start-skirmish">Escarmouche</button>
       </div>
     `;
   }
 
   function renderHome() {
-    const selected = factionMeta(state.save.selectedFaction);
+    const faction = factionMeta(state.save.selectedFaction);
     return `
-      ${renderNav()}
       <section class="start-grid">
-        <div class="panel hero-panel ${selected.colorClass}">
-          <h1>${GAME_NAME} change de peau.</h1>
-          <p>Trois factions nettes, une collection locale, des gemmes et un vrai fantasme de cartes reconnaissables. Là, on commence à construire un jeu qui a une gueule.</p>
+        <div class="panel hero-panel ${faction.colorClass}">
+          <h1>${GAME_NAME} devient enfin un vrai jeu de cartes.</h1>
+          <p>Les cartes ont des rôles plus nets, le deckbuilder permet de choisir ce que tu joues, et la campagne commence à poser une vraie boucle : préparer, combattre, gagner, invoquer, recommencer.</p>
           <div class="version-box">
             <strong>Maison active</strong>
-            <p>${selected.name} — ${selected.campaign}</p>
-            <small>${selected.power} : ${selected.powerText}</small>
+            <p>${faction.name} — ${faction.campaign}</p>
+            <small>${faction.power} : ${faction.powerText}</small>
           </div>
-          <button class="primary" data-action="start-match">Entrer en campagne</button>
+          <div class="nav-row compact">
+            <button class="primary" data-action="open-campaign">Voir la campagne</button>
+            <button class="secondary" data-action="open-deckbuilder">Construire le deck</button>
+          </div>
         </div>
         <div class="panel">
           <h2>Patch notes</h2>
@@ -1298,36 +1677,77 @@
         <div class="panel">
           <h2>Choix de faction</h2>
           <div class="faction-select-grid">
-            ${Object.values(FACTIONS).map((faction) => renderFactionChoice(faction)).join('')}
+            ${Object.values(FACTIONS).map((factionData) => renderFactionChoice(factionData)).join('')}
           </div>
         </div>
       </section>
     `;
   }
 
-  function renderFactionChoice(faction) {
-    const selected = state.save.selectedFaction === faction.id ? 'selected' : '';
+  function renderCampaign() {
+    const node = currentCampaignNode();
+    const faction = factionMeta(state.save.selectedFaction);
     return `
-      <button class="faction-choice ${faction.colorClass} ${selected}" data-faction="${faction.id}">
-        <div class="faction-choice-top"><span>${faction.icon}</span><strong>${faction.short}</strong></div>
-        <p>${faction.campaign}</p>
-        <small>${totalUnlocked(faction.id)}/${factionCards(faction.id).length} cartes débloquées</small>
+      <section class="campaign-grid">
+        <div class="panel hero-panel ${faction.colorClass}">
+          <h1>Campagne — Acte ${state.save.campaign.act}</h1>
+          <p>Le début de campagne est posé comme une route en 3 batailles. Ce n’est pas encore un mode gigantesque, mais la colonne vertébrale est là.</p>
+          <div class="version-box">
+            <strong>Progression actuelle</strong>
+            <p>${node ? `Prochaine bataille : ${node.name}` : 'Route terminée pour l’instant.'}</p>
+            <small>Fragments de couronne : ${state.save.campaign.crownFragments} • runs terminées : ${state.save.campaign.completedRuns}</small>
+          </div>
+          <button class="primary" data-action="start-campaign" ${!node ? 'disabled' : ''}>Lancer la prochaine bataille</button>
+        </div>
+        <div class="panel campaign-road-panel">
+          <h2>Route du moment</h2>
+          <div class="campaign-road">
+            ${CAMPAIGN_TEMPLATE.map((entry, index) => renderCampaignNode(entry, index)).join('')}
+          </div>
+        </div>
+      </section>
+    `;
+  }
+
+  function renderCampaignNode(entry, index) {
+    const current = state.save.campaign.currentNode === index;
+    const cleared = state.save.campaign.currentNode > index || (state.save.campaign.completedRuns > 0 && state.save.campaign.currentNode === 0);
+    return `
+      <div class="campaign-node ${current ? 'current' : ''} ${cleared ? 'cleared' : ''} ${factionMeta(entry.enemyFaction).colorClass}">
+        <div class="campaign-node-top">
+          <strong>${index + 1}. ${entry.name}</strong>
+          <span>${entry.reward} gemmes</span>
+        </div>
+        <p>${entry.text}</p>
+        <small>${entry.modifier}</small>
+      </div>
+    `;
+  }
+
+  function renderFactionChoice(factionData) {
+    const selected = state.save.selectedFaction === factionData.id ? 'selected' : '';
+    const total = totalUnlocked(factionData.id);
+    return `
+      <button class="faction-choice ${factionData.colorClass} ${selected}" data-faction="${factionData.id}">
+        <div class="faction-choice-top"><span>${factionData.icon}</span><strong>${factionData.short}</strong></div>
+        <p>${factionData.campaign}</p>
+        <small>${total}/${getFactionCards(factionData.id).length} cartes débloquées</small>
       </button>
     `;
   }
 
   function renderSummon() {
     const cards = state.summonResult.length ? state.summonResult : state.save.lastSummon;
+    const faction = factionMeta(state.save.selectedFaction);
     return `
-      ${renderNav()}
       <section class="summon-grid">
-        <div class="panel hero-panel ${factionMeta(state.save.selectedFaction).colorClass}">
+        <div class="panel hero-panel ${faction.colorClass}">
           <h1>Rituel d’invocation</h1>
-          <p>Les gemmes viennent de la campagne. Ici, elles appellent des cartes. La faction active est favorisée, parce que la chance aime les mauvais penchants.</p>
+          <p>Tu dépenses des gemmes pour enrichir ta collection. Les cartes de la faction active sont favorisées, histoire d’éviter le gacha complètement alcoolisé.</p>
           <div class="version-box">
             <strong>Coût</strong>
             <p>${SUMMON_COST} gemmes pour révéler jusqu’à 3 cartes.</p>
-            <small>Maison favorisée : ${factionMeta(state.save.selectedFaction).name}</small>
+            <small>Maison favorisée : ${faction.name}</small>
           </div>
           <button class="primary" data-action="summon-pack" ${state.save.gems < SUMMON_COST ? 'disabled' : ''}>Lancer l’invocation</button>
         </div>
@@ -1341,18 +1761,17 @@
 
   function renderCollection() {
     return `
-      ${renderNav()}
       <section class="collection-grid">
-        ${Object.values(FACTIONS).map((faction) => `
-          <div class="panel collection-panel ${faction.colorClass}">
+        ${Object.values(FACTIONS).map((factionData) => `
+          <div class="panel collection-panel ${factionData.colorClass}">
             <div class="collection-header-line">
               <div>
-                <h2>${faction.icon} ${faction.name}</h2>
-                <p>${faction.campaign}</p>
+                <h2>${factionData.icon} ${factionData.name}</h2>
+                <p>${factionData.campaign}</p>
               </div>
-              <div class="collection-progress">${totalUnlocked(faction.id)}/${factionCards(faction.id).length}</div>
+              <div class="collection-progress">${totalUnlocked(factionData.id)}/${getFactionCards(factionData.id).length}</div>
             </div>
-            <div class="card-catalog">${factionCards(faction.id).map((cardData) => renderCollectionCard(cardData, state.save.unlocked[cardData.id])).join('')}</div>
+            <div class="card-catalog">${getFactionCards(factionData.id).map((cardData) => renderCollectionCard(cardData, state.save.unlocked[cardData.id])).join('')}</div>
           </div>
         `).join('')}
       </section>
@@ -1361,8 +1780,83 @@
 
   function renderCollectionCard(cardData, unlocked) {
     return `
-      <div class="catalog-card ${cardData.faction ? factionMeta(cardData.faction).colorClass : ''} ${unlocked ? '' : 'locked'}">
-        ${renderCardFace(cardData, { small: true, locked: !unlocked, selectable: false })}
+      <div class="catalog-card ${factionMeta(cardData.faction).colorClass} ${unlocked ? '' : 'locked'}">
+        ${renderCardFace(cardData, { locked: !unlocked })}
+      </div>
+    `;
+  }
+
+  function renderDeckbuilder() {
+    const factionId = state.deckbuilderFaction || state.save.selectedFaction;
+    const faction = factionMeta(factionId);
+    const config = getDeckConfig(factionId);
+    const curve = manaCurve(factionId);
+    const total = totalDeckCards(factionId);
+    const deckCards = buildDeckFromConfig(factionId).map((id) => CARD_LIBRARY[id]);
+    return `
+      <section class="deckbuilder-grid">
+        <div class="panel hero-panel ${faction.colorClass}">
+          <h1>Deckbuilder</h1>
+          <p>Tu peux maintenant monter un vrai deck par faction. Les relics sont limitées à 1 copie, les cartes de base à 2.</p>
+          <div class="deck-tabs">
+            ${Object.values(FACTIONS).map((factionData) => `<button class="secondary ${factionId === factionData.id ? 'active-tab' : ''}" data-deck-faction="${factionData.id}">${factionData.short}</button>`).join('')}
+          </div>
+          <div class="version-box">
+            <strong>${faction.name}</strong>
+            <p>${total} cartes dans le deck — cible ${DECK_TARGET} • min ${DECK_MIN} / max ${DECK_MAX}</p>
+            <small>${deckReady(factionId) ? 'Deck jouable.' : 'Deck non jouable pour le moment.'}</small>
+          </div>
+          <div class="curve-box">
+            <strong>Courbe de mana</strong>
+            <div class="curve-row">
+              <span>1: ${curve[1]}</span>
+              <span>2: ${curve[2]}</span>
+              <span>3: ${curve[3]}</span>
+              <span>4: ${curve[4]}</span>
+              <span>5+: ${curve['5+']}</span>
+            </div>
+          </div>
+          <div class="nav-row compact">
+            <button class="secondary" data-action="deck-reset">Réinitialiser</button>
+            <button class="primary" data-action="start-campaign" ${!deckReady(factionId) ? 'disabled' : ''}>Lancer la campagne avec ce deck</button>
+          </div>
+        </div>
+        <div class="panel deck-panel ${faction.colorClass}">
+          <h2>Deck actuel</h2>
+          <div class="deck-list">${deckCards.length ? renderDeckList(deckCards) : '<p class="empty-copy">Aucune carte dans ce deck. Là, c’est vraiment chaud.</p>'}</div>
+        </div>
+        <div class="panel collection-panel ${faction.colorClass}">
+          <h2>Collection jouable</h2>
+          <div class="deck-card-grid">
+            ${getFactionCards(factionId).map((cardData) => renderDeckbuilderCard(cardData, config[cardData.id] || 0, state.save.unlocked[cardData.id])).join('')}
+          </div>
+        </div>
+      </section>
+    `;
+  }
+
+  function renderDeckList(cards) {
+    const grouped = {};
+    cards.forEach((cardData) => { grouped[cardData.id] = (grouped[cardData.id] || 0) + 1; });
+    return Object.entries(grouped)
+      .map(([id, count]) => {
+        const cardData = CARD_LIBRARY[id];
+        return `<div class="deck-row"><span>${cardData.cost} · ${cardData.name}</span><strong>x${count}</strong></div>`;
+      })
+      .join('');
+  }
+
+  function renderDeckbuilderCard(cardData, count, unlocked) {
+    const faction = factionMeta(cardData.faction);
+    const max = maxCopies(cardData);
+    return `
+      <div class="deck-card-shell ${faction.colorClass} ${unlocked ? '' : 'locked'}">
+        ${renderCardFace(cardData, { locked: !unlocked })}
+        <div class="deck-controls">
+          <button class="secondary tiny" data-action="deck-remove" data-card-id="${cardData.id}" ${!unlocked || count <= 0 ? 'disabled' : ''}>-</button>
+          <span>${count}/${max}</span>
+          <button class="secondary tiny" data-action="deck-add" data-card-id="${cardData.id}" ${!unlocked || count >= max || totalDeckCards(cardData.faction) >= DECK_MAX ? 'disabled' : ''}>+</button>
+        </div>
       </div>
     `;
   }
@@ -1374,8 +1868,8 @@
       <section class="mulligan-grid">
         <div class="panel hero-panel ${faction.colorClass}">
           <div class="phase-banner player">${phaseLabel()}</div>
-          <h1>${faction.name}</h1>
-          <p>Tu peux renvoyer les cartes molles. Garde une courbe, une pression et un sort utile.</p>
+          <h1>${state.match.encounterName}</h1>
+          <p>${state.match.encounterText}</p>
           <div class="version-box">
             <strong>Pouvoir</strong>
             <p>${faction.power}</p>
@@ -1402,7 +1896,7 @@
       <section class="match-grid">
         <aside class="panel side-panel ${playerFaction.colorClass}">
           <div class="phase-banner ${state.enemyActing ? 'enemy' : 'player'}">${phaseLabel()}</div>
-          <h2>État du duel</h2>
+          <h2>${state.match.encounterName}</h2>
           <div class="hero-box small ${enemyFaction.colorClass}" data-hero-side="enemy">
             <div>
               <div class="hero-name">${enemy.name}</div>
@@ -1473,8 +1967,8 @@
             </div>
             <div class="hint-row">
               <div class="hint-chip">Tour actif : <strong>${state.match.activeSide === 'player' ? 'Joueur' : 'Ennemi'}</strong></div>
-              <div class="hint-chip">Maison : <strong>${playerFaction.short}</strong></div>
-              <div class="hint-chip">Deck issu de ta collection : <strong>${buildDeckFromCollection(player.faction).length} cartes</strong></div>
+              <div class="hint-chip">Mode : <strong>${state.match.mode === 'campaign' ? 'Campagne' : 'Escarmouche'}</strong></div>
+              <div class="hint-chip">Récompense : <strong>${state.match.reward} gemmes</strong></div>
             </div>
             <div class="hand-row">${player.hand.map((id, index) => renderHandCard(id, index)).join('')}</div>
           </div>
@@ -1503,9 +1997,7 @@
     const selected = state.selectedAttackerId === unit.uid;
     const status = unit.canAttack ? (unit.canHitHero ? 'Prêt à tout' : 'Peut trade') : (unit.sleeping ? 'Endormi' : 'Exhaust');
     const classes = [
-      'board-slot',
-      'filled',
-      faction.colorClass,
+      'board-slot', 'filled', faction.colorClass,
       selected ? 'selected' : '',
       unit.taunt ? 'taunt' : '',
       unit.canAttack ? 'ready' : 'sleeping',
@@ -1533,7 +2025,7 @@
     const classes = ['hand-card', factionMeta(cardData.faction).colorClass, selected ? 'selected mulligan-selected' : '', disabled ? 'disabled' : '', state.draggingHandIndex === index ? 'dragging' : '', cardData.type, cardData.rarity].filter(Boolean).join(' ');
     return `
       <button class="${classes}" data-hand-index="${index}" ${!inMulligan && cardData.type === 'unit' && !disabled ? 'draggable="true"' : ''}>
-        ${renderCardFace(cardData, { locked: false, selectable: true })}
+        ${renderCardFace(cardData, { locked: false })}
       </button>
     `;
   }
@@ -1559,6 +2051,7 @@
 
   function renderEnd() {
     const won = state.match?.winner === 'player';
+    const campaignNode = currentCampaignNode();
     return `
       <section class="end-grid">
         <div class="panel hero-panel ${factionMeta(state.save.selectedFaction).colorClass}">
@@ -1566,12 +2059,13 @@
           <p>${state.message}</p>
           <div class="version-box">
             <strong>Récompense</strong>
-            <p>+${state.match?.reward || 0} gemmes</p>
+            <p>${won ? '+' : '+'}${won ? state.match?.reward || 0 : Math.floor((state.match?.reward || 0) * 0.5)} gemmes</p>
             <small>Total actuel : ${state.save.gems}</small>
           </div>
           <div class="nav-row compact">
-            <button class="primary" data-action="restart-match">Rejouer</button>
+            <button class="primary" data-action="start-campaign" ${!campaignNode ? 'disabled' : ''}>Suite de campagne</button>
             <button class="secondary" data-action="open-summon">Dépenser les gemmes</button>
+            <button class="secondary" data-action="open-deckbuilder">Retoucher le deck</button>
             <button class="secondary" data-action="go-home">Retour au domaine</button>
           </div>
         </div>
@@ -1580,8 +2074,9 @@
           <ul>
             <li>Faction jouée : ${factionMeta(state.match.player.faction).name}</li>
             <li>Faction ennemie : ${factionMeta(state.match.enemy.faction).name}</li>
+            <li>Mode : ${state.match.mode === 'campaign' ? 'Campagne' : 'Escarmouche'}</li>
+            <li>Acte campagne : ${state.save.campaign.act}</li>
             <li>Version : ${VERSION.number}</li>
-            <li>Deck piloté depuis ta collection locale</li>
           </ul>
         </div>
       </section>

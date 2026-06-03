@@ -9,17 +9,14 @@ Prototype web d’un card battler fantasy en HTML/CSS/JS vanilla.
 
 ## Build actuel
 
-- Nom du jeu renommé en **Lord of Midas**
 - 3 factions fondatrices : **Maisons Naines**, **Horde Ourakan**, **Conclave des Elfes Purs**
-- Template de carte refondu avec identité visuelle forte par faction
-- 9 cartes par faction avec styles, arts et rôles lisibles
-- Gemmes gagnées en combat
-- Écran d’invocation qui débloque de nouvelles cartes
-- Collection locale sauvegardée
-- Deck de départ généré depuis la collection de la faction choisie
-- Board battler 5 slots joueur / 5 slots ennemi
-- Mulligan, pouvoir de héros, sorts, attaques et IA simple
+- **27 cartes peaufinées** avec rôles, courbes et identités de faction plus claires
+- **Deckbuilder complet** par faction avec sauvegarde locale, limites de copies et courbe de mana
+- **Campagne v1.2.0** posée en route de 3 batailles avec progression persistante
+- Gemmes gagnées en combat, invocation et collection locale
+- Template de cartes plus lisible, toujours avec board battler 5 slots joueur / 5 slots ennemi
+- Mulligan, pouvoirs de héros, IA, FX et progression collection/deck
 
 ## Version
 
-- `1.1.0 — Crowned Houses`
+- `1.2.0 — Road to the Crown`
