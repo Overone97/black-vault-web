@@ -1,657 +1,1218 @@
 (() => {
   const VERSION = {
-    number: '1.0.0',
-    name: 'First Descent',
+    number: '1.0.8',
+    name: 'Vault Prestige',
     notes: [
-      'Prototype deckbuilder complet jouable en web.',
-      'Run courte de 3 combats avec boss final.',
-      'Instabilité au cœur du système : plus tu pousses, plus ça mord.'
+      'Les cartes ont maintenant une vraie gueule premium avec cadres, glyphes et rareté mieux assumée.',
+      'Le plateau gagne une scène centrale plus stylée avec une lecture de duel nettement plus chic.',
+      'Les dégâts, invocations et destructions déclenchent enfin des FX visibles qui vendent mieux les impacts.'
     ]
   };
 
-  const STORAGE_KEY = 'black_vault_save';
+  const STORAGE_KEY = 'black_vault_save_v108';
+  const BOARD_SIZE = 5;
+  const MAX_HAND = 8;
+  const MAX_MANA = 10;
+  const FX_LIFETIME = 820;
+  const TRIBE_META = {
+    Drone: { icon: '◌', colorClass: 'tribe-drone', label: 'Essaim drone' },
+    Sentinel: { icon: '⬡', colorClass: 'tribe-sentinel', label: 'Mur sentinelle' },
+    Raider: { icon: '⟐', colorClass: 'tribe-raider', label: 'Raiders burst' },
+    Support: { icon: '✚', colorClass: 'tribe-support', label: 'Support sustain' },
+    Beast: { icon: '✦', colorClass: 'tribe-beast', label: 'Bêtes d’impact' },
+    Titan: { icon: '▣', colorClass: 'tribe-titan', label: 'Titans lourds' },
+    'Ghost Code': { icon: '◈', colorClass: 'tribe-ghost-code', label: 'Ghost Code' },
+    Artisan: { icon: '⌬', colorClass: 'tribe-artisan', label: 'Artisans value' },
+    spell: { icon: '✶', colorClass: 'tribe-spell', label: 'Protocoles' },
+    unit: { icon: '◼', colorClass: 'tribe-unit', label: 'Unités' }
+  };
 
   const CARD_LIBRARY = {
-    strike: { id: 'strike', name: 'Pulse Strike', type: 'attack', cost: 1, rarity: 'starter', text: 'Inflige 6 dégâts.', effect: { damage: 6 } },
-    guard: { id: 'guard', name: 'Aegis Plate', type: 'skill', cost: 1, rarity: 'starter', text: 'Gagne 5 Block.', effect: { block: 5 } },
-    overclock: { id: 'overclock', name: 'Overclock', type: 'skill', cost: 0, rarity: 'starter', text: 'Gagne 1 énergie. Ajoute 2 Instabilité.', effect: { energy: 1, instability: 2 } },
-    vent: { id: 'vent', name: 'Coolant Vent', type: 'skill', cost: 1, rarity: 'starter', text: 'Réduit l’Instabilité de 3. Pioche 1 carte.', effect: { instability: -3, draw: 1 } },
-    burst: { id: 'burst', name: 'Rail Burst', type: 'attack', cost: 2, rarity: 'starter', text: 'Inflige 11 dégâts. Ajoute 1 Instabilité.', effect: { damage: 11, instability: 1 } },
-    patch: { id: 'patch', name: 'Patch Routine', type: 'skill', cost: 1, rarity: 'starter', text: 'Soigne 4 PV.', effect: { heal: 4 } },
+    sparkDrifter: { id: 'sparkDrifter', name: 'Spark Drifter', type: 'unit', cost: 1, attack: 1, health: 2, tribe: 'Drone', text: 'Unité de démarrage correcte. Rien de sexy, mais ça fait le taf.', rarity: 'starter' },
+    vaultGuard: { id: 'vaultGuard', name: 'Vault Guard', type: 'unit', cost: 2, attack: 2, health: 3, tribe: 'Sentinel', text: 'Mur mobile. Simple, propre.', rarity: 'starter' },
+    arcRunner: { id: 'arcRunner', name: 'Arc Runner', type: 'unit', cost: 3, attack: 3, health: 2, tribe: 'Raider', text: 'Quand cette unité attaque, elle gagne +1 attaque ce tour.', rarity: 'starter', onAttackSelfBuff: 1 },
+    shellMedic: { id: 'shellMedic', name: 'Shell Medic', type: 'unit', cost: 3, attack: 2, health: 4, tribe: 'Support', text: 'Cri de guerre : soigne ton héros de 3.', rarity: 'starter', battlecryHealHero: 3 },
+    shardHound: { id: 'shardHound', name: 'Shard Hound', type: 'unit', cost: 4, attack: 4, health: 3, tribe: 'Beast', text: 'Charge légère : peut attaquer les unités immédiatement.', rarity: 'starter', canAttackUnitsOnSummon: true },
+    nullTitan: { id: 'nullTitan', name: 'Null Titan', type: 'unit', cost: 6, attack: 6, health: 7, tribe: 'Titan', text: 'Gros morceau. Pas subtil.', rarity: 'starter' },
 
-    shard: { id: 'shard', name: 'Prism Shard', type: 'attack', cost: 1, rarity: 'common', text: 'Inflige 8 dégâts.', effect: { damage: 8 } },
-    barrier: { id: 'barrier', name: 'Barrier Weave', type: 'skill', cost: 1, rarity: 'common', text: 'Gagne 8 Block.', effect: { block: 8 } },
-    reroute: { id: 'reroute', name: 'Reroute', type: 'skill', cost: 0, rarity: 'common', text: 'Pioche 2 cartes, défausse-en 1 au hasard.', effect: { draw: 2, randomDiscard: 1 } },
-    static: { id: 'static', name: 'Static Lash', type: 'attack', cost: 1, rarity: 'common', text: 'Inflige 5 dégâts. Faiblesse 1.', effect: { damage: 5, weak: 1 } },
-    harden: { id: 'harden', name: 'Hull Seal', type: 'skill', cost: 1, rarity: 'common', text: 'Gagne 4 Block. Si Instabilité ≥ 6, gagne 4 Block de plus.', effect: { block: 4, conditionalBlock: { threshold: 6, amount: 4 } } },
+    coolantBurst: { id: 'coolantBurst', name: 'Coolant Burst', type: 'spell', cost: 1, text: 'Soigne ton héros de 4 et une unité alliée de 2.', rarity: 'starter', effect: 'heal' },
+    ionBolt: { id: 'ionBolt', name: 'Ion Bolt', type: 'spell', cost: 2, text: 'Inflige 3 dégâts à une cible.', rarity: 'starter', effect: 'damage', amount: 3 },
+    forgePulse: { id: 'forgePulse', name: 'Forge Pulse', type: 'spell', cost: 2, text: 'Donne +1/+1 à une unité alliée.', rarity: 'starter', effect: 'buff', attackBuff: 1, healthBuff: 1 },
+    scrapStorm: { id: 'scrapStorm', name: 'Scrap Storm', type: 'spell', cost: 4, text: 'Inflige 2 dégâts à tous les ennemis.', rarity: 'starter', effect: 'aoeEnemy', amount: 2 },
+    blackout: { id: 'blackout', name: 'Blackout', type: 'spell', cost: 5, text: 'Inflige 4 dégâts au héros ennemi. Pioche 1.', rarity: 'starter', effect: 'faceDamageDraw', amount: 4 },
 
-    spike: { id: 'spike', name: 'Quantum Spike', type: 'attack', cost: 1, rarity: 'uncommon', text: 'Inflige 7 dégâts. +7 si la cible est Weak.', effect: { damage: 7, bonusVsWeak: 7 } },
-    siphon: { id: 'siphon', name: 'Heat Siphon', type: 'skill', cost: 1, rarity: 'uncommon', text: 'Réduit l’Instabilité de 2 et gagne autant de Block.', effect: { siphonInstability: 2 } },
-    glitch: { id: 'glitch', name: 'Glitch Echo', type: 'skill', cost: 1, rarity: 'uncommon', text: 'La prochaine attaque jouée ce tour inflige +6 dégâts.', effect: { nextAttackBonus: 6 } },
-    surge: { id: 'surge', name: 'Ion Surge', type: 'attack', cost: 2, rarity: 'uncommon', text: 'Inflige 10 dégâts à tous les ennemis. Ajoute 2 Instabilité.', effect: { aoeDamage: 10, instability: 2 } },
-    brace: { id: 'brace', name: 'Brace Protocol', type: 'skill', cost: 1, rarity: 'uncommon', text: 'Gagne 6 Block. Retire Weak et Vulnerable.', effect: { block: 6, cleanse: true } },
-
-    meltdown: { id: 'meltdown', name: 'Meltdown', type: 'attack', cost: 3, rarity: 'rare', text: 'Inflige 22 dégâts. Ajoute 4 Instabilité.', effect: { damage: 22, instability: 4 } },
-    freeze: { id: 'freeze', name: 'Zero Kelvin', type: 'skill', cost: 2, rarity: 'rare', text: 'Réduit l’Instabilité de 6. Gagne 10 Block.', effect: { instability: -6, block: 10 } },
-    fracture: { id: 'fracture', name: 'Code Fracture', type: 'attack', cost: 2, rarity: 'rare', text: 'Inflige 14 dégâts. La cible devient Vulnerable 2.', effect: { damage: 14, vulnerable: 2 } },
-    loop: { id: 'loop', name: 'Time Loop', type: 'power', cost: 2, rarity: 'rare', text: 'Au début de chaque tour, pioche 1 carte supplémentaire.', effect: { power: 'bonusDraw' } },
-    purge: { id: 'purge', name: 'System Purge', type: 'skill', cost: 2, rarity: 'rare', text: 'Réduit l’Instabilité à 0. Termine ton tour.', effect: { purgeInstability: true, endTurn: true } }
+    riotFrame: { id: 'riotFrame', name: 'Riot Frame', type: 'unit', cost: 5, attack: 5, health: 6, tribe: 'Sentinel', text: 'Provocation brute. Le genre de carte qui pose une question.', rarity: 'rare', taunt: true },
+    echoWitch: { id: 'echoWitch', name: 'Echo Witch', type: 'unit', cost: 4, attack: 3, health: 5, tribe: 'Ghost Code', text: 'Cri de guerre : pioche 1 carte.', rarity: 'rare', battlecryDraw: 1 },
+    overloadBeam: { id: 'overloadBeam', name: 'Overload Beam', type: 'spell', cost: 6, text: 'Inflige 5 dégâts à une cible puis 2 au héros ennemi.', rarity: 'rare', effect: 'heavyShot', amount: 5, splashHero: 2 },
+    ghostLancer: { id: 'ghostLancer', name: 'Ghost Lancer', type: 'unit', cost: 2, attack: 3, health: 1, tribe: 'Ghost Code', text: 'Charge complète : peut frapper immédiatement.', rarity: 'rare', charge: true },
+    scrapPriest: { id: 'scrapPriest', name: 'Scrap Priest', type: 'unit', cost: 4, attack: 2, health: 6, tribe: 'Support', text: 'Cri de guerre : soigne ton héros de 3.', rarity: 'rare', battlecryHealHero: 3 },
+    pulseSmith: { id: 'pulseSmith', name: 'Pulse Smith', type: 'unit', cost: 3, attack: 2, health: 3, tribe: 'Artisan', text: 'Cri de guerre : pioche 1 carte.', rarity: 'rare', battlecryDraw: 1 },
+    breachShot: { id: 'breachShot', name: 'Breach Shot', type: 'spell', cost: 3, text: 'Inflige 4 dégâts à une cible.', rarity: 'rare', effect: 'damage', amount: 4 },
+    battlePlans: { id: 'battlePlans', name: 'Battle Plans', type: 'spell', cost: 2, text: 'Pioche 1 carte et soigne ton héros de 2.', rarity: 'rare', effect: 'healDraw' }
   };
 
-  const ENCOUNTERS = [
-    {
-      id: 'entry',
-      name: 'Entry Firewall',
-      enemies: [
-        { id: 'warden', name: 'Sentinel Warden', hp: 34, intents: [
-          { type: 'attack', value: 7, label: 'Pulse 7' },
-          { type: 'block', value: 6, label: 'Plate +6' },
-          { type: 'attack', value: 8, weak: 1, label: 'Jammer 8 + Weak' }
-        ] },
-        { id: 'mite', name: 'Data Mite', hp: 22, intents: [
-          { type: 'attack', value: 5, label: 'Nibble 5' },
-          { type: 'buff', strength: 2, label: 'Charge +2' },
-          { type: 'attack', value: 6, label: 'Spit 6' }
-        ] }
-      ]
-    },
-    {
-      id: 'mid',
-      name: 'Cooling Rupture',
-      enemies: [
-        { id: 'watcher', name: 'Glass Watcher', hp: 38, intents: [
-          { type: 'attack', value: 10, label: 'Beam 10' },
-          { type: 'debuff', vulnerable: 1, label: 'Expose + Vulnerable' },
-          { type: 'attack', value: 12, label: 'Crackshot 12' }
-        ] },
-        { id: 'drone', name: 'Repair Drone', hp: 28, intents: [
-          { type: 'block', value: 7, healAlly: 4, label: 'Patch +7 / Heal 4' },
-          { type: 'attack', value: 6, label: 'Arc 6' },
-          { type: 'buff', strength: 1, blockAll: 4, label: '+1 Force / Team Block 4' }
-        ] }
-      ]
-    },
-    {
-      id: 'boss',
-      name: 'Vault Heart',
-      enemies: [
-        { id: 'boss', name: 'The Heart of Black Vault', hp: 92, intents: [
-          { type: 'attack', value: 14, label: 'Sever 14' },
-          { type: 'attack', value: 8, hits: 2, label: 'Twin Lash 8x2' },
-          { type: 'buff', strength: 2, blockAll: 8, label: 'Core Overload' },
-          { type: 'debuff', vulnerable: 2, weak: 2, label: 'Pulse Collapse' }
-        ] }
-      ]
-    }
+  const STARTING_DECK = [
+    'sparkDrifter','sparkDrifter','sparkDrifter',
+    'vaultGuard','vaultGuard','vaultGuard',
+    'arcRunner','arcRunner',
+    'shellMedic','shellMedic',
+    'shardHound','shardHound',
+    'nullTitan',
+    'coolantBurst','coolantBurst',
+    'ionBolt','ionBolt','ionBolt',
+    'forgePulse','forgePulse',
+    'scrapStorm',
+    'blackout',
+    'riotFrame',
+    'echoWitch',
+    'overloadBeam',
+    'ghostLancer',
+    'pulseSmith',
+    'breachShot',
+    'battlePlans'
   ];
 
-  const REWARD_POOLS = {
-    common: ['shard', 'barrier', 'reroute', 'static', 'harden'],
-    uncommon: ['spike', 'siphon', 'glitch', 'surge', 'brace'],
-    rare: ['meltdown', 'freeze', 'fracture', 'loop', 'purge']
-  };
+  const ENEMY_DECK = [
+    'sparkDrifter','sparkDrifter','vaultGuard','vaultGuard','arcRunner','arcRunner',
+    'shellMedic','shardHound','shardHound','nullTitan',
+    'ionBolt','ionBolt','forgePulse','scrapStorm','riotFrame','echoWitch','overloadBeam','coolantBurst',
+    'ghostLancer','scrapPriest','breachShot','battlePlans'
+  ];
 
   const state = {
-    screen: 'start',
-    selectedCardIndex: null,
-    selectedTargetId: null,
     save: loadSave(),
-    run: null,
-    overlay: null,
-    uiMessage: ''
+    match: null,
+    selectedHandIndex: null,
+    selectedAttackerId: null,
+    selectedTarget: null,
+    message: 'Pose des cartes. Prends le board. Frappe juste.',
+    screen: 'start',
+    lastAction: null,
+    draggingHandIndex: null,
+    mulliganSelection: [],
+    enemyActing: false,
+    fxBursts: []
   };
 
-  document.addEventListener('DOMContentLoaded', init);
+  let lastFxActionKey = null;
+  let fxIdCounter = 0;
 
-  function init() {
+  document.addEventListener('DOMContentLoaded', () => {
     render();
-    document.body.addEventListener('click', onClick);
-  }
+    document.body.addEventListener('click', handleClick);
+    document.body.addEventListener('dragstart', handleDragStart);
+    document.body.addEventListener('dragend', handleDragEnd);
+    document.body.addEventListener('dragover', handleDragOver);
+    document.body.addEventListener('drop', handleDrop);
+  });
 
   function loadSave() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
-      const parsed = raw ? JSON.parse(raw) : null;
+      const parsed = raw ? JSON.parse(raw) : {};
       return {
-        bestStage: parsed?.bestStage || 0,
-        runsCompleted: parsed?.runsCompleted || 0,
+        wins: parsed.wins || 0,
+        losses: parsed.losses || 0,
         lastVersion: VERSION.number
       };
     } catch {
-      return { bestStage: 0, runsCompleted: 0, lastVersion: VERSION.number };
+      return { wins: 0, losses: 0, lastVersion: VERSION.number };
     }
   }
 
-  function persistSave() {
+  function saveState() {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state.save));
   }
 
-  function starterDeck() {
-    return ['strike','strike','strike','strike','guard','guard','guard','guard','overclock','overclock','vent','vent','burst','burst','patch'];
+  function sleep(ms) {
+    return new Promise((resolve) => setTimeout(resolve, ms));
   }
 
-  function createRun() {
-    const deck = starterDeck();
-    const run = {
-      player: {
-        maxHp: 68,
-        hp: 68,
-        block: 0,
-        energy: 3,
-        instability: 0,
-        strength: 0,
-        weak: 0,
-        vulnerable: 0,
-        powers: { bonusDraw: 0, nextAttackBonus: 0 }
-      },
-      masterDeck: deck.slice(),
-      stageIndex: 0,
-      log: ['Connexion au Black Vault.'],
-      combat: null,
-      rewardChoices: [],
-      pendingReward: false,
-      gameOver: false,
-      victory: false
-    };
-    startEncounter(run, 0);
-    return run;
-  }
-
-  function startEncounter(run, stageIndex) {
-    const encounter = ENCOUNTERS[stageIndex];
-    const drawPile = shuffle(run.masterDeck.slice());
-    const combat = {
-      encounterId: encounter.id,
-      encounterName: encounter.name,
-      turn: 1,
-      drawPile,
-      discardPile: [],
-      hand: [],
-      exhausted: [],
-      enemies: encounter.enemies.map(createEnemy),
-      stagedAttackBonus: 0,
-      playerBonusDraw: run.player.powers.bonusDraw,
-      pendingDiscard: 0,
-      lastCardPlayed: null
-    };
-    run.combat = combat;
-    resetPlayerTurnState(run.player, true);
-    drawCards(run, 5 + run.player.powers.bonusDraw);
-    state.screen = 'combat';
-    state.selectedCardIndex = null;
-    state.selectedTargetId = null;
-    pushLog(run, `${encounter.name} // intrusion active.`);
-    updateEnemyIntents(run);
-  }
-
-  function createEnemy(def) {
-    return {
-      id: `${def.id}-${Math.random().toString(36).slice(2, 7)}`,
-      templateId: def.id,
-      name: def.name,
-      maxHp: def.hp,
-      hp: def.hp,
-      block: 0,
-      strength: 0,
-      weak: 0,
-      vulnerable: 0,
-      intents: def.intents,
-      intentIndex: 0,
-      currentIntent: def.intents[0],
-      alive: true
-    };
-  }
-
-  function updateEnemyIntents(run) {
-    const bonus = instabilityDanger(run.player.instability);
-    run.combat.enemies.filter((enemy) => enemy.alive).forEach((enemy) => {
-      const baseIntent = enemy.intents[enemy.intentIndex % enemy.intents.length];
-      enemy.currentIntent = {
-        ...baseIntent,
-        value: baseIntent.value ? baseIntent.value + bonus.attack : undefined,
-        blockAll: baseIntent.blockAll ? baseIntent.blockAll + bonus.block : undefined,
-        strength: baseIntent.strength ? baseIntent.strength + bonus.strength : undefined,
-        label: renderIntentLabel(baseIntent, bonus)
-      };
-    });
-  }
-
-  function renderIntentLabel(intent, bonus) {
-    if (intent.type === 'attack') {
-      const hits = intent.hits || 1;
-      const total = (intent.value + bonus.attack) * hits;
-      return `${intent.label} → ${total}`;
-    }
-    if (intent.type === 'block') {
-      return `${intent.label}`;
-    }
-    if (intent.type === 'buff') {
-      return `${intent.label}`;
-    }
-    if (intent.type === 'debuff') {
-      return `${intent.label}`;
-    }
-    return intent.label;
-  }
-
-  function instabilityDanger(instability) {
-    if (instability >= 10) return { attack: 4, block: 4, strength: 2, label: 'CRITICAL' };
-    if (instability >= 6) return { attack: 2, block: 2, strength: 1, label: 'HIGH' };
-    return { attack: 0, block: 0, strength: 0, label: 'STABLE' };
-  }
-
-  function resetPlayerTurnState(player, freshCombat = false) {
-    player.energy = 3;
-    player.block = freshCombat ? 0 : Math.floor(player.block * 0.25);
-    player.powers.nextAttackBonus = 0;
-  }
-
-  function drawCards(run, amount) {
-    const combat = run.combat;
-    for (let i = 0; i < amount; i += 1) {
-      if (!combat.drawPile.length) {
-        if (!combat.discardPile.length) break;
-        combat.drawPile = shuffle(combat.discardPile.splice(0));
-      }
-      const next = combat.drawPile.shift();
-      if (next) combat.hand.push(next);
-    }
-  }
-
-  function onClick(event) {
-    const target = event.target.closest('[data-action], [data-card-index], [data-target], [data-reward-id]');
+  function handleClick(event) {
+    const target = event.target.closest('[data-action], [data-hand-index], [data-slot-side], [data-unit-id], [data-hero-side]');
     if (!target) return;
 
-    const action = target.dataset.action;
-    if (action === 'start-run') return startRun();
-    if (action === 'end-turn') return endTurn();
-    if (action === 'restart-run') return startRun();
-    if (action === 'close-overlay') return closeOverlay();
-    if (action === 'skip-reward') return skipReward();
+    if (state.enemyActing && target.dataset.action !== 'restart') return;
 
-    if (target.dataset.cardIndex !== undefined) {
-      return selectHandCard(Number(target.dataset.cardIndex));
-    }
+    if (target.dataset.action === 'start-match') return startMatch();
+    if (target.dataset.action === 'end-turn') return endPlayerTurn();
+    if (target.dataset.action === 'restart') return startMatch();
+    if (target.dataset.action === 'hero-power') return useHeroPower();
+    if (target.dataset.action === 'confirm-mulligan') return confirmMulligan();
 
-    if (target.dataset.target) {
-      return chooseTarget(target.dataset.target);
-    }
-
-    if (target.dataset.rewardId) {
-      return claimReward(target.dataset.rewardId);
-    }
+    if (target.dataset.handIndex !== undefined) return onHandCardClick(Number(target.dataset.handIndex));
+    if (target.dataset.slotSide) return onBoardSlotClick(target.dataset.slotSide, Number(target.dataset.slotIndex));
+    if (target.dataset.unitId) return onUnitClick(target.dataset.unitId);
+    if (target.dataset.heroSide) return onHeroClick(target.dataset.heroSide);
   }
 
-  function startRun() {
-    state.run = createRun();
-    state.overlay = null;
-    state.uiMessage = 'Première descente engagée.';
-    render();
-  }
-
-  function selectHandCard(index) {
-    const run = state.run;
-    if (!run || run.pendingReward || run.gameOver) return;
-    const card = getHandCard(index);
-    if (!card) return;
-    if (run.player.energy < card.cost) {
-      state.uiMessage = 'Pas assez d’énergie.';
-      return render();
-    }
-    state.selectedCardIndex = state.selectedCardIndex === index ? null : index;
-    const needsTarget = card.effect.damage || card.effect.bonusVsWeak || card.effect.vulnerable || card.effect.weak || card.effect.aoeDamage === undefined && card.type === 'attack';
-    state.selectedTargetId = needsTarget ? firstAliveEnemy()?.id || null : null;
-    state.uiMessage = needsTarget ? 'Choisis une cible.' : `Carte prête : ${card.name}`;
-    render();
-  }
-
-  function chooseTarget(enemyId) {
-    const run = state.run;
-    if (!run || state.selectedCardIndex == null) return;
-    state.selectedTargetId = enemyId;
-    playSelectedCard();
-  }
-
-  function playSelectedCard() {
-    const run = state.run;
-    const combat = run.combat;
-    const cardId = combat.hand[state.selectedCardIndex];
-    const card = CARD_LIBRARY[cardId];
-    if (!card) return;
-    if (run.player.energy < card.cost) {
-      state.uiMessage = 'Énergie insuffisante.';
-      return render();
-    }
-
-    const requiresTarget = card.type === 'attack' && !card.effect.aoeDamage;
-    const target = requiresTarget ? getEnemyById(state.selectedTargetId) || firstAliveEnemy() : null;
-    if (requiresTarget && !target) {
-      state.uiMessage = 'Plus de cible. Bon signe.';
-      return render();
-    }
-
-    run.player.energy -= card.cost;
-    const resolution = resolveCard(card, target) || {};
-    combat.lastCardPlayed = card.id;
-    const played = combat.hand.splice(state.selectedCardIndex, 1)[0];
-    combat.discardPile.push(played);
-    state.selectedCardIndex = null;
-    state.selectedTargetId = null;
-
-    if (combat.pendingDiscard > 0) randomDiscard(run, combat.pendingDiscard);
-    combat.pendingDiscard = 0;
-
-    if (allEnemiesDead()) return handleVictory();
-    if (resolution.endTurnNow) return endTurn(true);
-    render();
-  }
-
-  function resolveCard(card, target) {
-    const run = state.run;
-    const player = run.player;
-    const effect = card.effect;
-
-    if (effect.damage && target) dealDamage(target, modifiedDamage(effect.damage, target));
-    if (effect.aoeDamage) run.combat.enemies.filter((enemy) => enemy.alive).forEach((enemy) => dealDamage(enemy, modifiedDamage(effect.aoeDamage, enemy)));
-    if (effect.block) gainBlock(player, effect.block);
-    if (effect.heal) player.hp = Math.min(player.maxHp, player.hp + effect.heal);
-    if (effect.draw) drawCards(run, effect.draw);
-    if (effect.energy) player.energy += effect.energy;
-    if (effect.instability) changeInstability(effect.instability);
-    if (effect.conditionalBlock && player.instability >= effect.conditionalBlock.threshold) gainBlock(player, effect.conditionalBlock.amount);
-    if (effect.randomDiscard) run.combat.pendingDiscard += effect.randomDiscard;
-    if (effect.weak && target) target.weak += effect.weak;
-    if (effect.vulnerable && target) target.vulnerable += effect.vulnerable;
-    if (effect.bonusVsWeak && target?.weak > 0) dealDamage(target, effect.bonusVsWeak);
-    if (effect.siphonInstability) {
-      const drained = Math.min(effect.siphonInstability, player.instability);
-      changeInstability(-drained);
-      gainBlock(player, drained);
-    }
-    if (effect.nextAttackBonus) player.powers.nextAttackBonus += effect.nextAttackBonus;
-    if (effect.cleanse) {
-      player.weak = 0;
-      player.vulnerable = 0;
-    }
-    if (effect.purgeInstability) player.instability = 0;
-    if (effect.power === 'bonusDraw') player.powers.bonusDraw += 1;
-
-    pushLog(run, `Tu joues ${card.name}.`);
-    if (effect.endTurn) pushLog(run, `${card.name} purge le système. Fin de tour forcée.`);
-    updateEnemyIntents(run);
-    return { endTurnNow: Boolean(effect.endTurn) };
-  }
-
-  function modifiedDamage(base, target) {
-    const player = state.run.player;
-    let total = base + player.strength + player.powers.nextAttackBonus;
-    player.powers.nextAttackBonus = 0;
-    if (player.weak > 0) total = Math.floor(total * 0.75);
-    if (target?.vulnerable > 0) total = Math.floor(total * 1.5);
-    return Math.max(0, total);
-  }
-
-  function dealDamage(target, amount) {
-    if (!target || !target.alive) return;
-    let remaining = amount;
-    if (target.block > 0) {
-      const absorbed = Math.min(target.block, remaining);
-      target.block -= absorbed;
-      remaining -= absorbed;
-    }
-    target.hp -= remaining;
-    pushLog(state.run, `${target.name} subit ${amount} dégâts.`);
-    if (target.hp <= 0) {
-      target.hp = 0;
-      target.alive = false;
-      pushLog(state.run, `${target.name} s’effondre.`);
-    }
-  }
-
-  function gainBlock(target, amount) {
-    target.block += amount;
-    pushLog(state.run, `${target === state.run.player ? 'Tu' : target.name} gagnes ${amount} Block.`);
-  }
-
-  function changeInstability(delta) {
-    const player = state.run.player;
-    player.instability = Math.max(0, Math.min(12, player.instability + delta));
-    const danger = instabilityDanger(player.instability);
-    if (delta > 0) pushLog(state.run, `Instabilité +${delta} // ${danger.label}`);
-    if (delta < 0) pushLog(state.run, `Instabilité ${delta}`);
-  }
-
-  function endTurn(forced = false) {
-    const run = state.run;
-    if (!run || run.pendingReward || run.gameOver) return;
-    discardHand(run);
-    enemyTurn(run);
-    if (run.gameOver || run.pendingReward) return render();
-    startNextPlayerTurn(run, forced);
-    render();
-  }
-
-  function discardHand(run) {
-    const combat = run.combat;
-    combat.discardPile.push(...combat.hand);
-    combat.hand = [];
-    state.selectedCardIndex = null;
-    state.selectedTargetId = null;
-  }
-
-  function enemyTurn(run) {
-    const player = run.player;
-    const enemies = run.combat.enemies.filter((enemy) => enemy.alive);
-    enemies.forEach((enemy) => {
-      const intent = enemy.currentIntent;
-      if (!intent) return;
-      if (intent.type === 'attack') {
-        const hits = intent.hits || 1;
-        for (let i = 0; i < hits; i += 1) {
-          const amount = Math.max(0, (intent.value || 0) + enemy.strength);
-          damagePlayer(player, amount);
-        }
-      }
-      if (intent.type === 'block') {
-        gainBlock(enemy, intent.value || 0);
-        if (intent.healAlly) {
-          const ally = lowestHpEnemy();
-          if (ally) {
-            ally.hp = Math.min(ally.maxHp, ally.hp + intent.healAlly);
-            pushLog(run, `${enemy.name} répare ${ally.name} de ${intent.healAlly} PV.`);
-          }
-        }
-      }
-      if (intent.type === 'buff') {
-        enemy.strength += intent.strength || 0;
-        if (intent.blockAll) run.combat.enemies.filter((e) => e.alive).forEach((e) => gainBlock(e, intent.blockAll));
-        pushLog(run, `${enemy.name} renforce ses sous-routines.`);
-      }
-      if (intent.type === 'debuff') {
-        if (intent.vulnerable) player.vulnerable += intent.vulnerable;
-        if (intent.weak) player.weak += intent.weak;
-        pushLog(run, `${enemy.name} te corrompt.`);
-      }
-      enemy.intentIndex += 1;
-    });
-
-    if (player.hp <= 0) {
-      player.hp = 0;
-      run.gameOver = true;
-      run.victory = false;
-      state.screen = 'end';
-      pushLog(run, 'Connexion perdue.');
+  function handleDragStart(event) {
+    const card = event.target.closest('[data-hand-index]');
+    if (!card || state.screen !== 'match' || state.match?.activeSide !== 'player') return;
+    const index = Number(card.dataset.handIndex);
+    const handCard = getPlayerCard(index);
+    if (!handCard || handCard.type !== 'unit' || state.match.player.mana < handCard.cost) {
+      event.preventDefault();
       return;
     }
-
-    decayStatuses(run);
-    updateEnemyIntents(run);
+    state.draggingHandIndex = index;
+    state.selectedHandIndex = index;
+    state.message = `Glisse ${handCard.name} sur un slot libre.`;
+    event.dataTransfer.effectAllowed = 'move';
+    event.dataTransfer.setData('text/plain', String(index));
+    render();
   }
 
-  function damagePlayer(player, amount) {
-    let remaining = amount;
-    if (player.block > 0) {
-      const absorbed = Math.min(player.block, remaining);
-      player.block -= absorbed;
-      remaining -= absorbed;
+  function handleDragEnd() {
+    if (state.draggingHandIndex == null) return;
+    state.draggingHandIndex = null;
+    render();
+  }
+
+  function handleDragOver(event) {
+    const slot = event.target.closest('[data-slot-side][data-slot-index]');
+    if (!slot || state.draggingHandIndex == null) return;
+    if (slot.dataset.slotSide !== 'player') return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'move';
+  }
+
+  function handleDrop(event) {
+    const slot = event.target.closest('[data-slot-side][data-slot-index]');
+    if (!slot || state.draggingHandIndex == null) return;
+    if (slot.dataset.slotSide !== 'player') return;
+    event.preventDefault();
+    const index = Number(slot.dataset.slotIndex);
+    const handIndex = Number(event.dataTransfer.getData('text/plain') || state.draggingHandIndex);
+    const card = getPlayerCard(handIndex);
+    state.draggingHandIndex = null;
+    if (card?.type === 'unit') summonUnit(handIndex, index);
+  }
+
+  function startMatch() {
+    state.match = createMatch();
+    state.screen = 'mulligan';
+    state.selectedHandIndex = null;
+    state.selectedAttackerId = null;
+    state.selectedTarget = null;
+    state.message = 'Choisis les cartes à renvoyer avant le tour 1.';
+    state.lastAction = null;
+    state.draggingHandIndex = null;
+    state.mulliganSelection = [];
+    state.enemyActing = false;
+    render();
+  }
+
+  function createMatch() {
+    const player = createHero('player', 'Operative Black Vault', shuffle(STARTING_DECK.slice()));
+    const enemy = createHero('enemy', 'Archive Warden', shuffle(ENEMY_DECK.slice()));
+
+    drawCards(player, 4);
+    drawCards(enemy, 4);
+
+    return {
+      turn: 1,
+      activeSide: 'player',
+      player,
+      enemy,
+      log: ['Initialisation du plateau.'],
+      over: false,
+      winner: null
+    };
+  }
+
+  function createHero(side, name, deck) {
+    return {
+      side,
+      name,
+      hp: 30,
+      maxHp: 30,
+      mana: 0,
+      manaMax: 0,
+      powerUsed: false,
+      deck,
+      hand: [],
+      discard: [],
+      board: Array.from({ length: BOARD_SIZE }, () => null)
+    };
+  }
+
+  function setAction(type, payload = {}) {
+    state.lastAction = {
+      type,
+      at: Date.now(),
+      removals: [],
+      ...payload
+    };
+  }
+
+  function queueFx(type, target, label, tone = '') {
+    if (!target) return;
+    const burst = {
+      id: `fx-${fxIdCounter += 1}`,
+      type,
+      target,
+      label,
+      tone,
+      createdAt: Date.now()
+    };
+    state.fxBursts.push(burst);
+    setTimeout(() => {
+      state.fxBursts = state.fxBursts.filter((item) => item.id !== burst.id);
+      renderFxLayer();
+    }, FX_LIFETIME + 120);
+  }
+
+  function actionFxKey(action) {
+    if (!action) return null;
+    return [action.type, action.at, action.side, action.slot, action.targetSide, action.targetSlot, action.targetKind, action.amount].join(':');
+  }
+
+  function emitActionFx() {
+    const action = state.lastAction;
+    const key = actionFxKey(action);
+    if (!key || key === lastFxActionKey) return;
+    lastFxActionKey = key;
+
+    if (action.type === 'summon') {
+      queueFx('summon', { kind: 'slot', side: action.side, slot: action.slot }, 'INVOKE', action.side);
     }
-    let finalDamage = remaining;
-    if (player.vulnerable > 0) finalDamage = Math.floor(finalDamage * 1.5);
-    player.hp -= finalDamage;
-    pushLog(state.run, `Tu subis ${amount} dégâts.`);
-  }
 
-  function decayStatuses(run) {
-    const player = run.player;
-    if (player.weak > 0) player.weak -= 1;
-    if (player.vulnerable > 0) player.vulnerable -= 1;
-    run.combat.enemies.filter((enemy) => enemy.alive).forEach((enemy) => {
-      if (enemy.weak > 0) enemy.weak -= 1;
-      if (enemy.vulnerable > 0) enemy.vulnerable -= 1;
-      enemy.block = Math.floor(enemy.block * 0.25);
+    if (action.type === 'attack' || action.type === 'spell') {
+      if (action.targetKind === 'hero') {
+        queueFx('damage', { kind: 'hero', side: action.targetSide }, `-${action.amount ?? 0}`, action.targetSide);
+      }
+      if (action.targetKind === 'unit' && action.targetSlot != null) {
+        queueFx('damage', { kind: 'slot', side: action.targetSide, slot: action.targetSlot }, `-${action.amount ?? 0}`, action.targetSide);
+      }
+    }
+
+    if (action.type === 'buff') {
+      const target = action.targetSlot == null
+        ? { kind: 'hero', side: action.targetSide }
+        : { kind: 'slot', side: action.targetSide, slot: action.targetSlot };
+      queueFx('buff', target, 'SURGE', action.targetSide);
+    }
+
+    if (action.type === 'aoe' && action.targetSide) {
+      const hero = state.match?.[action.targetSide];
+      hero?.board.forEach((unit, slot) => {
+        if (unit) queueFx('damage', { kind: 'slot', side: action.targetSide, slot }, `-${action.amount ?? 0}`, action.targetSide);
+      });
+    }
+
+    action.removals?.forEach((removal) => {
+      queueFx('death', { kind: 'slot', side: removal.side, slot: removal.slot }, 'VOID', removal.side);
     });
   }
 
-  function startNextPlayerTurn(run, forced) {
-    run.combat.turn += 1;
-    resetPlayerTurnState(run.player);
-    drawCards(run, 5 + run.player.powers.bonusDraw);
-    run.player.instability = Math.max(0, run.player.instability - 1);
-    updateEnemyIntents(run);
-    state.uiMessage = forced ? 'Tour relancé après purge.' : 'À toi.';
+  function resolveFxTarget(target) {
+    if (!target) return null;
+    if (target.kind === 'hero') return document.querySelector(`.board-panel [data-hero-side="${target.side}"]`);
+    return document.querySelector(`[data-slot-side="${target.side}"][data-slot-index="${target.slot}"]`);
   }
 
-  function handleVictory() {
-    const run = state.run;
-    if (run.stageIndex >= ENCOUNTERS.length - 1) {
-      run.gameOver = true;
-      run.victory = true;
-      state.save.bestStage = ENCOUNTERS.length;
-      state.save.runsCompleted += 1;
-      persistSave();
-      state.screen = 'end';
-      pushLog(run, 'Le cœur du coffre s’éteint. Pour l’instant.');
+  function renderFxLayer() {
+    let layer = document.getElementById('fx-layer');
+    if (!layer) {
+      layer = document.createElement('div');
+      layer.id = 'fx-layer';
+      layer.className = 'fx-layer';
+      document.body.appendChild(layer);
+    }
+
+    layer.innerHTML = '';
+    const now = Date.now();
+    state.fxBursts = state.fxBursts.filter((fx) => now - fx.createdAt <= FX_LIFETIME + 180);
+
+    state.fxBursts.forEach((fx) => {
+      const target = resolveFxTarget(fx.target);
+      if (!target) return;
+      const rect = target.getBoundingClientRect();
+      const node = document.createElement('div');
+      node.className = ['fx-burst', fx.type, fx.tone].filter(Boolean).join(' ');
+      node.style.left = `${rect.left + rect.width / 2}px`;
+      node.style.top = `${rect.top + rect.height / 2}px`;
+      node.innerHTML = `<span>${fx.label}</span>`;
+      layer.appendChild(node);
+    });
+  }
+
+  function drawCards(hero, amount) {
+    for (let i = 0; i < amount; i += 1) {
+      if (hero.hand.length >= MAX_HAND) return;
+      if (!hero.deck.length) {
+        if (!hero.discard.length) return;
+        hero.deck = shuffle(hero.discard.splice(0));
+      }
+      const next = hero.deck.shift();
+      if (next) hero.hand.push(next);
+    }
+  }
+
+  function onHandCardClick(index) {
+    const match = state.match;
+    if (state.screen === 'mulligan') {
+      toggleMulliganCard(index);
+      return;
+    }
+    if (!match || match.over || match.activeSide !== 'player') return;
+    const card = getPlayerCard(index);
+    if (!card) return;
+    if (match.player.mana < card.cost) {
+      state.message = 'Pas assez de mana.';
       return render();
     }
 
-    run.pendingReward = true;
-    run.stageIndex += 1;
-    state.save.bestStage = Math.max(state.save.bestStage, run.stageIndex);
-    persistSave();
-    run.rewardChoices = generateRewards();
-    state.overlay = 'reward';
+    if (card.type === 'unit') {
+      state.selectedHandIndex = state.selectedHandIndex === index ? null : index;
+      state.selectedAttackerId = null;
+      state.selectedTarget = null;
+      state.message = `Choisis un slot libre pour ${card.name}.`;
+      return render();
+    }
+
+    state.selectedHandIndex = index;
+    state.selectedAttackerId = null;
+    state.selectedTarget = null;
+    autoOrTargetedSpell(card);
+  }
+
+  function toggleMulliganCard(index) {
+    if (!state.match || state.screen !== 'mulligan') return;
+    const exists = state.mulliganSelection.includes(index);
+    state.mulliganSelection = exists
+      ? state.mulliganSelection.filter((value) => value !== index)
+      : state.mulliganSelection.concat(index).sort((a, b) => a - b);
+    state.message = state.mulliganSelection.length
+      ? `${state.mulliganSelection.length} carte(s) seront remplacées.`
+      : 'Main gardée telle quelle pour l’instant.';
     render();
   }
 
-  function generateRewards() {
-    const bucket = [];
-    bucket.push(randomFrom(REWARD_POOLS.common));
-    bucket.push(randomFrom(REWARD_POOLS.uncommon));
-    bucket.push(Math.random() < 0.35 ? randomFrom(REWARD_POOLS.rare) : randomFrom(REWARD_POOLS.uncommon));
-    return bucket.map((id) => CARD_LIBRARY[id]);
-  }
+  function confirmMulligan() {
+    if (!state.match || state.screen !== 'mulligan') return;
+    const { player, enemy } = state.match;
+    const selected = [...state.mulliganSelection].sort((a, b) => b - a);
 
-  function claimReward(cardId) {
-    const run = state.run;
-    run.masterDeck.push(cardId);
-    pushLog(run, `Carte ajoutée au deck : ${CARD_LIBRARY[cardId].name}.`);
-    resumeAfterReward();
-  }
+    selected.forEach((index) => {
+      const [cardId] = player.hand.splice(index, 1);
+      if (cardId) player.deck.push(cardId);
+    });
+    shuffle(player.deck);
+    drawCards(player, selected.length);
 
-  function skipReward() {
-    pushLog(state.run, 'Récompense ignorée. Discipline froide.');
-    resumeAfterReward();
-  }
+    const enemyRedraw = Math.min(enemy.hand.length, Math.floor(Math.random() * 3));
+    for (let i = 0; i < enemyRedraw; i += 1) {
+      const cardId = enemy.hand.pop();
+      if (cardId) enemy.deck.push(cardId);
+    }
+    shuffle(enemy.deck);
+    drawCards(enemy, enemyRedraw);
 
-  function resumeAfterReward() {
-    const run = state.run;
-    run.pendingReward = false;
-    state.overlay = null;
-    startEncounter(run, run.stageIndex);
+    beginTurn(player);
+    state.screen = 'match';
+    state.mulliganSelection = [];
+    state.enemyActing = false;
+    state.message = selected.length ? 'Mulligan validé. Tour 1, on joue.' : 'Main gardée. Tour 1, on joue.';
+    appendLog(selected.length ? `Mulligan joueur : ${selected.length} carte(s) remplacée(s).` : 'Mulligan joueur : main conservée.');
+    appendLog(`Mulligan ennemi : ${enemyRedraw} carte(s) remplacée(s).`);
     render();
   }
 
-  function randomDiscard(run, amount) {
-    for (let i = 0; i < amount; i += 1) {
-      if (!run.combat.hand.length) return;
-      const index = Math.floor(Math.random() * run.combat.hand.length);
-      const [cardId] = run.combat.hand.splice(index, 1);
-      run.combat.discardPile.push(cardId);
-      pushLog(run, `${CARD_LIBRARY[cardId].name} est défaussée au hasard.`);
+  function autoOrTargetedSpell(card) {
+    const targetNeeded = ['damage', 'buff', 'heavyShot'].includes(card.effect);
+    if (targetNeeded) {
+      state.message = `Choisis une cible pour ${card.name}.`;
+      return render();
+    }
+    castSpell(card, null);
+  }
+
+  function onBoardSlotClick(side, slotIndex) {
+    const match = state.match;
+    if (!match || match.over || match.activeSide !== 'player') return;
+
+    if (side === 'player' && state.selectedHandIndex != null) {
+      const card = getPlayerCard(state.selectedHandIndex);
+      if (card?.type === 'unit') return summonUnit(state.selectedHandIndex, slotIndex);
     }
   }
 
-  function firstAliveEnemy() {
-    return state.run?.combat?.enemies.find((enemy) => enemy.alive) || null;
+  function onUnitClick(unitId) {
+    const match = state.match;
+    if (!match || match.over) return;
+
+    const playerUnit = findUnit(match.player, unitId);
+    const enemyUnit = findUnit(match.enemy, unitId);
+
+    if (state.selectedHandIndex != null) {
+      const card = getPlayerCard(state.selectedHandIndex);
+      if (card?.type === 'spell') {
+        const target = playerUnit ? { kind: 'unit', side: 'player', slot: playerUnit.slot } : enemyUnit ? { kind: 'unit', side: 'enemy', slot: enemyUnit.slot } : null;
+        if (target) return castSpell(card, target);
+      }
+    }
+
+    if (playerUnit && match.activeSide === 'player') {
+      if (!playerUnit.unit.canAttack) {
+        state.message = 'Cette unité ne peut pas encore attaquer.';
+        return render();
+      }
+      state.selectedAttackerId = unitId;
+      state.selectedHandIndex = null;
+      state.selectedTarget = null;
+      state.message = `Cible pour ${playerUnit.unit.name} ?`;
+      return render();
+    }
+
+    if (enemyUnit && state.selectedAttackerId) {
+      return unitAttack({ kind: 'unit', side: 'enemy', slot: enemyUnit.slot });
+    }
   }
 
-  function lowestHpEnemy() {
-    return state.run?.combat?.enemies.filter((enemy) => enemy.alive).sort((a, b) => a.hp - b.hp)[0] || null;
+  function onHeroClick(side) {
+    const match = state.match;
+    if (!match || match.over) return;
+
+    if (state.selectedHandIndex != null) {
+      const card = getPlayerCard(state.selectedHandIndex);
+      if (card?.type === 'spell' && (card.effect === 'damage' || card.effect === 'heavyShot')) {
+        return castSpell(card, { kind: 'hero', side });
+      }
+    }
+
+    if (state.selectedAttackerId && side === 'enemy') {
+      return unitAttack({ kind: 'hero', side: 'enemy' });
+    }
   }
 
-  function getEnemyById(id) {
-    return state.run?.combat?.enemies.find((enemy) => enemy.id === id && enemy.alive) || null;
-  }
+  function summonUnit(handIndex, slotIndex) {
+    const match = state.match;
+    const hero = match.player;
+    if (hero.board[slotIndex]) {
+      state.message = 'Slot occupé.';
+      return render();
+    }
 
-  function getHandCard(index) {
-    const cardId = state.run?.combat?.hand[index];
-    return cardId ? CARD_LIBRARY[cardId] : null;
-  }
+    const cardId = hero.hand[handIndex];
+    const card = CARD_LIBRARY[cardId];
+    if (!card || card.type !== 'unit' || hero.mana < card.cost) return;
 
-  function allEnemiesDead() {
-    return state.run?.combat?.enemies.every((enemy) => !enemy.alive);
-  }
+    hero.mana -= card.cost;
+    hero.hand.splice(handIndex, 1);
+    hero.board[slotIndex] = createUnitFromCard(card, 'player');
+    const unit = hero.board[slotIndex];
+    unit.canAttack = Boolean(card.canAttackUnitsOnSummon || card.charge);
+    unit.sleeping = !(card.canAttackUnitsOnSummon || card.charge);
+    unit.canHitHero = Boolean(card.charge);
+    unit.justSummoned = true;
+    appendLog(`${hero.name} invoque ${card.name}.`);
+    setAction('summon', { side: 'player', slot: slotIndex, cardId: card.id });
 
-  function pushLog(run, message) {
-    run.log.push(message);
-    run.log = run.log.slice(-40);
-  }
+    if (card.battlecryHealHero) hero.hp = Math.min(hero.maxHp, hero.hp + card.battlecryHealHero);
+    if (card.battlecryDraw) drawCards(hero, card.battlecryDraw);
 
-  function closeOverlay() {
-    state.overlay = null;
+    clearSelections();
+    checkGameOver();
     render();
   }
 
-  function randomFrom(array) {
-    return array[Math.floor(Math.random() * array.length)];
+  function castSpell(card, target) {
+    const match = state.match;
+    const hero = match.player;
+    const handIndex = state.selectedHandIndex;
+    if (handIndex == null || hero.mana < card.cost) return;
+
+    if ((card.effect === 'damage' || card.effect === 'heavyShot') && !target) return;
+    if (card.effect === 'buff' && (!target || target.side !== 'player' || target.kind !== 'unit')) {
+      state.message = 'Cette amélioration demande une unité alliée.';
+      return render();
+    }
+
+    hero.mana -= card.cost;
+    hero.hand.splice(handIndex, 1);
+    hero.discard.push(card.id);
+
+    if (card.effect === 'heal') {
+      hero.hp = Math.min(hero.maxHp, hero.hp + 4);
+      const ally = firstDamagedUnit(hero);
+      if (ally) ally.health = Math.min(ally.maxHealth, ally.health + 2);
+      appendLog(`${card.name} stabilise ton camp.`);
+      setAction('spell', { side: 'player', cardId: card.id, targetSide: 'player' });
+    }
+
+    if (card.effect === 'healDraw') {
+      hero.hp = Math.min(hero.maxHp, hero.hp + 2);
+      drawCards(hero, 1);
+      appendLog(`${card.name} affine ta main.`);
+      setAction('spell', { side: 'player', cardId: card.id, targetSide: 'player' });
+    }
+
+    if (card.effect === 'damage') {
+      dealSpellDamage(target, card.amount);
+      appendLog(`${card.name} frappe pour ${card.amount}.`);
+      setAction('spell', { side: 'player', cardId: card.id, targetSide: target.side, targetKind: target.kind, targetSlot: target.slot ?? null, amount: card.amount });
+    }
+
+    if (card.effect === 'buff') {
+      const unit = getSide(target.side).board[target.slot];
+      unit.attack += card.attackBuff;
+      unit.health += card.healthBuff;
+      unit.maxHealth += card.healthBuff;
+      appendLog(`${card.name} renforce ${unit.name}.`);
+      setAction('buff', { side: 'player', targetSide: target.side, targetSlot: target.slot, cardId: card.id });
+    }
+
+    if (card.effect === 'aoeEnemy') {
+      match.enemy.board.forEach((unit, index) => {
+        if (unit) damageUnit(match.enemy, index, card.amount);
+      });
+      appendLog(`${card.name} racle tout le board adverse.`);
+      setAction('aoe', { side: 'player', targetSide: 'enemy', cardId: card.id, amount: card.amount });
+    }
+
+    if (card.effect === 'faceDamageDraw') {
+      match.enemy.hp -= card.amount;
+      drawCards(hero, 1);
+      appendLog(`${card.name} touche le héros ennemi.`);
+      setAction('spell', { side: 'player', targetSide: 'enemy', targetKind: 'hero', cardId: card.id, amount: card.amount });
+    }
+
+    if (card.effect === 'heavyShot') {
+      dealSpellDamage(target, card.amount);
+      match.enemy.hp -= card.splashHero;
+      appendLog(`${card.name} perce la cible puis éclabousse le héros.`);
+      setAction('spell', { side: 'player', targetSide: target.side, targetKind: target.kind, targetSlot: target.slot ?? null, cardId: card.id, amount: card.amount + card.splashHero });
+    }
+
+    clearSelections();
+    cleanupBoards();
+    checkGameOver();
+    render();
+  }
+
+  function dealSpellDamage(target, amount) {
+    const sideState = getSide(target.side);
+    if (target.kind === 'hero') {
+      sideState.hp -= amount;
+      return;
+    }
+    damageUnit(sideState, target.slot, amount);
+  }
+
+  function useHeroPower() {
+    const match = state.match;
+    if (!match || match.over || match.activeSide !== 'player') return;
+    const hero = match.player;
+    if (hero.powerUsed) {
+      state.message = 'Pouvoir déjà utilisé ce tour.';
+      return render();
+    }
+    if (hero.mana < 2) {
+      state.message = 'Il faut 2 mana pour ton pouvoir.';
+      return render();
+    }
+
+    hero.mana -= 2;
+    hero.powerUsed = true;
+    hero.hp = Math.min(hero.maxHp, hero.hp + 1);
+    drawCards(hero, 1);
+    appendLog('Pulse Forge : +1 PV et 1 carte.');
+    setAction('buff', { side: 'player', targetSide: 'player', targetSlot: null, cardId: 'hero-power' });
+    state.message = 'Pouvoir utilisé. Petit value, vraie différence.';
+    render();
+  }
+
+  function unitAttack(target) {
+    const match = state.match;
+    const attackerRef = findUnit(match.player, state.selectedAttackerId);
+    if (!attackerRef) return;
+    const attacker = attackerRef.unit;
+    if (!attacker.canAttack) return;
+
+    const enemyTaunts = match.enemy.board.filter((u) => u && u.taunt);
+    if (enemyTaunts.length && !(target.kind === 'unit' && getSide(target.side).board[target.slot]?.taunt)) {
+      state.message = 'Une provocation bloque le passage.';
+      return render();
+    }
+
+    let attackValue = attacker.attack + (attacker.onAttackSelfBuff || 0);
+
+    if (target.kind === 'hero') {
+      if (!attacker.canHitHero) {
+        state.message = 'Cette unité ne peut pas frapper le héros ce tour-ci.';
+        return render();
+      }
+      match.enemy.hp -= attackValue;
+      appendLog(`${attacker.name} frappe le héros ennemi pour ${attackValue}.`);
+      setAction('attack', { side: 'player', sourceSlot: attackerRef.slot, targetSide: 'enemy', targetKind: 'hero', amount: attackValue });
+    } else {
+      const defenderSide = getSide(target.side);
+      const defender = defenderSide.board[target.slot];
+      if (!defender) return;
+      defender.health -= attackValue;
+      attacker.health -= defender.attack;
+      appendLog(`${attacker.name} échange avec ${defender.name}.`);
+      setAction('attack', { side: 'player', sourceSlot: attackerRef.slot, targetSide: target.side, targetKind: 'unit', targetSlot: target.slot, amount: attackValue });
+    }
+
+    attacker.canAttack = false;
+    cleanupBoards();
+    clearSelections();
+    checkGameOver();
+    render();
+  }
+
+  async function endPlayerTurn() {
+    const match = state.match;
+    if (!match || match.over || match.activeSide !== 'player' || state.enemyActing) return;
+    clearSelections();
+    appendLog('Fin du tour joueur.');
+    match.activeSide = 'enemy';
+    state.enemyActing = true;
+    state.message = 'Phase ennemie en cours...';
+    render();
+    await sleep(500);
+    await enemyTurn();
+  }
+
+  async function enemyTurn() {
+    const match = state.match;
+    const enemy = match.enemy;
+    const player = match.player;
+
+    beginTurn(enemy);
+    appendLog('Tour ennemi.');
+    render();
+    await sleep(350);
+
+    if (!enemy.powerUsed && enemy.mana >= 2 && (enemy.hand.length <= 3 || enemy.hp <= 20)) {
+      enemy.mana -= 2;
+      enemy.powerUsed = true;
+      enemy.hp = Math.min(enemy.maxHp, enemy.hp + 1);
+      drawCards(enemy, 1);
+      appendLog('Archive Pulse : l’ennemi recycle et pioche.');
+      setAction('buff', { side: 'enemy', targetSide: 'enemy', targetSlot: null, cardId: 'hero-power' });
+      render();
+      await sleep(320);
+    }
+
+    let safety = 0;
+    while (safety < 20) {
+      safety += 1;
+      const play = chooseEnemyPlay();
+      if (!play) break;
+
+      if (play.kind === 'unit') {
+        const slot = firstFreeSlot(enemy);
+        if (slot === -1) break;
+        enemy.mana -= play.card.cost;
+        enemy.hand.splice(play.handIndex, 1);
+        enemy.board[slot] = createUnitFromCard(play.card, 'enemy');
+        enemy.board[slot].canAttack = false;
+        enemy.board[slot].sleeping = true;
+        enemy.board[slot].justSummoned = true;
+        if (play.card.battlecryHealHero) enemy.hp = Math.min(enemy.maxHp, enemy.hp + play.card.battlecryHealHero);
+        if (play.card.battlecryDraw) drawCards(enemy, play.card.battlecryDraw);
+        appendLog(`L’ennemi invoque ${play.card.name}.`);
+        setAction('summon', { side: 'enemy', slot, cardId: play.card.id });
+        render();
+        await sleep(280);
+      }
+
+      if (play.kind === 'spell') {
+        enemy.mana -= play.card.cost;
+        enemy.hand.splice(play.handIndex, 1);
+        enemy.discard.push(play.card.id);
+        resolveEnemySpell(play.card, play.target);
+        render();
+        await sleep(300);
+      }
+
+      cleanupBoards();
+      if (checkGameOver()) return;
+    }
+
+    enemy.board.forEach((unit) => {
+      if (!unit) return;
+      if (unit.justSummoned) {
+        unit.justSummoned = false;
+        return;
+      }
+      if (unit.sleeping) {
+        unit.sleeping = false;
+      }
+      unit.canAttack = true;
+      unit.canHitHero = true;
+    });
+
+    for (let slot = 0; slot < enemy.board.length; slot += 1) {
+      const unit = enemy.board[slot];
+      if (!unit || !unit.canAttack) continue;
+      const taunts = player.board.map((u, i) => ({ u, i })).filter(({ u }) => u && u.taunt);
+      if (taunts.length) {
+        const target = taunts[0];
+        player.board[target.i].health -= unit.attack;
+        unit.health -= player.board[target.i].attack;
+        appendLog(`${unit.name} cogne ${player.board[target.i].name}.`);
+        setAction('attack', { side: 'enemy', sourceSlot: slot, targetSide: 'player', targetKind: 'unit', targetSlot: target.i, amount: unit.attack });
+      } else {
+        const targetUnit = player.board.findIndex(Boolean);
+        if (targetUnit !== -1 && (unit.attack < 4 || player.hp > 10)) {
+          player.board[targetUnit].health -= unit.attack;
+          unit.health -= player.board[targetUnit].attack;
+          appendLog(`${unit.name} trade avec ${player.board[targetUnit].name}.`);
+          setAction('attack', { side: 'enemy', sourceSlot: slot, targetSide: 'player', targetKind: 'unit', targetSlot: targetUnit, amount: unit.attack });
+        } else {
+          player.hp -= unit.attack;
+          appendLog(`${unit.name} frappe ton héros pour ${unit.attack}.`);
+          setAction('attack', { side: 'enemy', sourceSlot: slot, targetSide: 'player', targetKind: 'hero', amount: unit.attack });
+        }
+      }
+      unit.canAttack = false;
+      cleanupBoards();
+      render();
+      await sleep(320);
+      if (checkGameOver()) return;
+    }
+
+    match.turn += 1;
+    match.activeSide = 'player';
+    beginTurn(player);
+    state.enemyActing = false;
+    appendLog('Retour au joueur.');
+    state.message = 'À toi. Reprends le board.';
+    render();
+  }
+
+  function beginTurn(hero) {
+    hero.manaMax = Math.min(MAX_MANA, hero.manaMax + 1);
+    hero.mana = hero.manaMax;
+    hero.powerUsed = false;
+    drawCards(hero, 1);
+    hero.board.forEach((unit) => {
+      if (!unit) return;
+      if (unit.justSummoned) {
+        unit.justSummoned = false;
+      }
+      if (unit.sleeping) {
+        unit.sleeping = false;
+      }
+      unit.canAttack = true;
+      unit.canHitHero = true;
+    });
+  }
+
+  function chooseEnemyPlay() {
+    const enemy = state.match.enemy;
+    const player = state.match.player;
+    const affordable = enemy.hand
+      .map((id, handIndex) => ({ card: CARD_LIBRARY[id], handIndex }))
+      .filter(({ card }) => card.cost <= enemy.mana);
+    if (!affordable.length) return null;
+
+    affordable.sort((a, b) => scoreEnemyPlay(b.card, player) - scoreEnemyPlay(a.card, player) || b.card.cost - a.card.cost || (b.card.type === 'unit') - (a.card.type === 'unit'));
+
+    for (const item of affordable) {
+      if (item.card.type === 'unit' && firstFreeSlot(enemy) !== -1) return { ...item, kind: 'unit' };
+      if (item.card.type === 'spell') {
+        const target = chooseEnemySpellTarget(item.card);
+        if (target || ['heal', 'aoeEnemy', 'faceDamageDraw'].includes(item.card.effect)) return { ...item, kind: 'spell', target };
+      }
+    }
+    return null;
+  }
+
+  function scoreEnemyPlay(card, player) {
+    let score = card.cost;
+    if (card.type === 'unit') score += card.attack + card.health * 0.7 + (card.taunt ? 2 : 0) + (card.charge ? 2.5 : 0);
+    if (card.effect === 'damage') score += player.hp <= card.amount ? 8 : 3;
+    if (card.effect === 'heavyShot') score += player.hp <= card.amount + card.splashHero ? 10 : 5;
+    if (card.effect === 'faceDamageDraw') score += player.hp <= card.amount ? 8 : 4;
+    if (card.effect === 'aoeEnemy') score += state.match.player.board.filter(Boolean).length * 2;
+    if (card.effect === 'healDraw') score += 3;
+    if (card.battlecryDraw) score += 2;
+    if (card.battlecryHealHero && state.match.enemy.hp <= 18) score += 2;
+    return score;
+  }
+
+  function chooseEnemySpellTarget(card) {
+    const player = state.match.player;
+    const enemy = state.match.enemy;
+
+    if (card.effect === 'damage' || card.effect === 'heavyShot') {
+      if (player.hp <= card.amount + (card.splashHero || 0)) return { kind: 'hero', side: 'player' };
+      const lethalSlot = player.board.findIndex((unit) => unit && unit.health <= card.amount);
+      if (lethalSlot !== -1) return { kind: 'unit', side: 'player', slot: lethalSlot };
+      const targetUnitSlot = player.board.findIndex(Boolean);
+      if (targetUnitSlot !== -1) return { kind: 'unit', side: 'player', slot: targetUnitSlot };
+      return { kind: 'hero', side: 'player' };
+    }
+
+    if (card.effect === 'buff') {
+      const slot = enemy.board.findIndex(Boolean);
+      return slot !== -1 ? { kind: 'unit', side: 'enemy', slot } : null;
+    }
+
+    return null;
+  }
+
+  function resolveEnemySpell(card, target) {
+    const enemy = state.match.enemy;
+    const player = state.match.player;
+
+    if (card.effect === 'heal') {
+      enemy.hp = Math.min(enemy.maxHp, enemy.hp + 4);
+      const ally = firstDamagedUnit(enemy);
+      if (ally) ally.health = Math.min(ally.maxHealth, ally.health + 2);
+      appendLog(`${card.name} répare le camp ennemi.`);
+      setAction('spell', { side: 'enemy', cardId: card.id, targetSide: 'enemy' });
+    }
+
+    if (card.effect === 'healDraw') {
+      enemy.hp = Math.min(enemy.maxHp, enemy.hp + 2);
+      drawCards(enemy, 1);
+      appendLog(`${card.name} consolide la main ennemie.`);
+      setAction('spell', { side: 'enemy', cardId: card.id, targetSide: 'enemy' });
+    }
+
+    if (card.effect === 'damage') {
+      enemySpellDamage(target, card.amount);
+      appendLog(`${card.name} te cible pour ${card.amount}.`);
+      setAction('spell', { side: 'enemy', cardId: card.id, targetSide: target.side, targetKind: target.kind, targetSlot: target.slot ?? null, amount: card.amount });
+    }
+
+    if (card.effect === 'buff' && target) {
+      const unit = enemy.board[target.slot];
+      unit.attack += card.attackBuff;
+      unit.health += card.healthBuff;
+      unit.maxHealth += card.healthBuff;
+      appendLog(`${card.name} renforce ${unit.name}.`);
+      setAction('buff', { side: 'enemy', targetSide: target.side, targetSlot: target.slot, cardId: card.id });
+    }
+
+    if (card.effect === 'aoeEnemy') {
+      player.board.forEach((unit, index) => {
+        if (unit) damageUnit(player, index, card.amount);
+      });
+      appendLog(`${card.name} frappe tout ton plateau.`);
+      setAction('aoe', { side: 'enemy', targetSide: 'player', cardId: card.id, amount: card.amount });
+    }
+
+    if (card.effect === 'faceDamageDraw') {
+      player.hp -= card.amount;
+      drawCards(enemy, 1);
+      appendLog(`${card.name} brûle ton héros.`);
+      setAction('spell', { side: 'enemy', targetSide: 'player', targetKind: 'hero', cardId: card.id, amount: card.amount });
+    }
+
+    if (card.effect === 'heavyShot') {
+      enemySpellDamage(target, card.amount);
+      player.hp -= card.splashHero;
+      appendLog(`${card.name} perce ta ligne.`);
+      setAction('spell', { side: 'enemy', targetSide: target.side, targetKind: target.kind, targetSlot: target.slot ?? null, cardId: card.id, amount: card.amount + card.splashHero });
+    }
+  }
+
+  function enemySpellDamage(target, amount) {
+    if (!target) return;
+    if (target.kind === 'hero') {
+      state.match.player.hp -= amount;
+      return;
+    }
+    damageUnit(state.match.player, target.slot, amount);
+  }
+
+  function damageUnit(sideState, slot, amount) {
+    const unit = sideState.board[slot];
+    if (!unit) return;
+    unit.health -= amount;
+  }
+
+  function cleanupBoards() {
+    ['player', 'enemy'].forEach((side) => {
+      const hero = getSide(side);
+      hero.board = hero.board.map((unit, slot) => {
+        if (!unit) return null;
+        if (unit.health <= 0) {
+          appendLog(`${unit.name} est détruit.`);
+          if (state.lastAction) {
+            state.lastAction.removals = state.lastAction.removals || [];
+            state.lastAction.removals.push({ side, slot, name: unit.name });
+          }
+          return null;
+        }
+        return unit;
+      });
+    });
+  }
+
+  function checkGameOver() {
+    const match = state.match;
+    if (!match) return false;
+
+    if (match.player.hp <= 0 && match.enemy.hp <= 0) {
+      match.player.hp = 0;
+      match.enemy.hp = 0;
+      match.over = true;
+      match.winner = 'enemy';
+      state.save.losses += 1;
+      saveState();
+      state.screen = 'end';
+      state.enemyActing = false;
+      state.message = 'Double KO. Tu perds sur la paperasse.';
+      return true;
+    }
+    if (match.enemy.hp <= 0) {
+      match.enemy.hp = 0;
+      match.over = true;
+      match.winner = 'player';
+      state.save.wins += 1;
+      saveState();
+      state.screen = 'end';
+      state.enemyActing = false;
+      state.message = 'Victoire. Là, on commence à parler.';
+      return true;
+    }
+    if (match.player.hp <= 0) {
+      match.player.hp = 0;
+      match.over = true;
+      match.winner = 'enemy';
+      state.save.losses += 1;
+      saveState();
+      state.screen = 'end';
+      state.enemyActing = false;
+      state.message = 'Défaite. Le board était contre toi.';
+      return true;
+    }
+    return false;
+  }
+
+  function createUnitFromCard(card, owner) {
+    return {
+      uid: `${card.id}-${Math.random().toString(36).slice(2, 8)}`,
+      cardId: card.id,
+      owner,
+      name: card.name,
+      attack: card.attack,
+      health: card.health,
+      maxHealth: card.health,
+      tribe: card.tribe,
+      text: card.text,
+      taunt: Boolean(card.taunt),
+      canAttack: false,
+      sleeping: true,
+      charge: Boolean(card.charge),
+      canAttackUnitsOnSummon: Boolean(card.canAttackUnitsOnSummon),
+      onAttackSelfBuff: card.onAttackSelfBuff || 0,
+      canHitHero: Boolean(card.charge),
+      justSummoned: false
+    };
+  }
+
+  function findUnit(hero, unitId) {
+    const slot = hero.board.findIndex((unit) => unit?.uid === unitId);
+    return slot === -1 ? null : { slot, unit: hero.board[slot] };
+  }
+
+  function firstFreeSlot(hero) {
+    return hero.board.findIndex((slot) => slot === null);
+  }
+
+  function firstDamagedUnit(hero) {
+    return hero.board.find((unit) => unit && unit.health < unit.maxHealth) || null;
+  }
+
+  function getPlayerCard(index) {
+    const id = state.match?.player?.hand[index];
+    return id ? CARD_LIBRARY[id] : null;
+  }
+
+  function getSide(side) {
+    return state.match[side];
+  }
+
+  function appendLog(line) {
+    state.match.log.push(line);
+    state.match.log = state.match.log.slice(-14);
+  }
+
+  function clearSelections() {
+    state.selectedHandIndex = null;
+    state.selectedAttackerId = null;
+    state.selectedTarget = null;
+    state.draggingHandIndex = null;
+  }
+
+  function selectedCard() {
+    return state.selectedHandIndex != null ? getPlayerCard(state.selectedHandIndex) : null;
+  }
+
+  function enemyTauntSlots() {
+    if (!state.match) return [];
+    return state.match.enemy.board
+      .map((unit, index) => ({ unit, index }))
+      .filter(({ unit }) => unit && unit.taunt)
+      .map(({ index }) => index);
+  }
+
+  function readyUnits(hero) {
+    return hero.board.filter((unit) => unit && unit.canAttack).length;
+  }
+
+  function tribeClass(value) {
+    return String(value || 'neutral').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+  }
+
+  function tribeMeta(value) {
+    return TRIBE_META[value] || TRIBE_META[String(value).toLowerCase()] || { icon: '•', colorClass: `tribe-${tribeClass(value)}`, label: value || 'Neutral' };
+  }
+
+  function deckIdentity(hero) {
+    const counts = {};
+    hero.deck.concat(hero.hand).concat(hero.board.filter(Boolean).map((unit) => unit.cardId)).forEach((id) => {
+      const card = CARD_LIBRARY[id];
+      const key = card?.tribe || card?.type || 'Neutral';
+      counts[key] = (counts[key] || 0) + 1;
+    });
+    const [dominant] = Object.entries(counts).sort((a, b) => b[1] - a[1])[0] || ['Neutral', 0];
+    return tribeMeta(dominant);
+  }
+
+  function heroProfile(side) {
+    return side === 'player'
+      ? { codename: 'Forge Cell', power: 'Pulse Forge · 2 mana', vibe: 'tempo / value / sustain' }
+      : { codename: 'Archive Choir', power: 'Archive Pulse · 2 mana', vibe: 'pression / value / létal' };
+  }
+
+  function cardVisual(card) {
+    return tribeMeta(card.tribe || card.type);
+  }
+
+  function rarityLabel(card) {
+    return card.rarity === 'rare' ? 'Rare' : 'Core';
+  }
+
+  function cardSigil(card) {
+    const visual = cardVisual(card);
+    return card.type === 'spell' ? `${visual.icon} ✶ ${visual.icon}` : `${visual.icon} ${visual.icon} ${visual.icon}`;
+  }
+
+  function actionSpotlight() {
+    const action = state.lastAction;
+    if (!action) return 'Aucune action marquante pour le moment.';
+    const card = action.cardId && CARD_LIBRARY[action.cardId] ? CARD_LIBRARY[action.cardId].name : action.cardId === 'hero-power' ? 'Hero Power' : 'Action';
+    const actor = action.side === 'player' ? 'Toi' : 'Ennemi';
+    if (action.type === 'summon') return `${actor} invoque ${card}.`;
+    if (action.type === 'attack') return `${actor} frappe pour ${action.amount ?? '?'} dégâts.`;
+    if (action.type === 'buff') return `${actor} active ${card}.`;
+    if (action.type === 'spell') return `${actor} lance ${card}${action.amount ? ` pour ${action.amount}` : ''}.`;
+    if (action.type === 'aoe') return `${actor} nettoie la table avec ${card}${action.amount ? ` (${action.amount})` : ''}.`;
+    return `${actor} agit.`;
+  }
+
+  function phaseLabel() {
+    if (state.screen === 'mulligan') return 'MULLIGAN';
+    if (state.enemyActing) return 'PHASE ENNEMIE';
+    if (state.screen === 'match') return 'PHASE JOUEUR';
+    return 'BLACK VAULT';
+  }
+
+  function validSpellTarget(card, side, slot = null, kind = 'unit') {
+    if (!card || card.type !== 'spell') return false;
+    if (card.effect === 'buff') return side === 'player' && kind === 'unit';
+    if (card.effect === 'damage' || card.effect === 'heavyShot') return side === 'enemy';
+    return false;
+  }
+
+  function boardSlotHighlight(side, index, unit) {
+    const card = selectedCard();
+    if (!state.match || state.match.activeSide !== 'player') return '';
+
+    if (!unit) {
+      if (side === 'player' && card?.type === 'unit') return 'highlight summon';
+      return '';
+    }
+
+    if (state.selectedAttackerId) {
+      const taunts = enemyTauntSlots();
+      if (side === 'enemy') {
+        if (taunts.length) return taunts.includes(index) ? 'targetable' : 'dimmed';
+        return 'targetable';
+      }
+      if (side === 'player' && unit.uid === state.selectedAttackerId) return 'selected';
+    }
+
+    if (card?.type === 'spell' && validSpellTarget(card, side, index, 'unit')) {
+      return card.effect === 'buff' ? 'friendly-target' : 'targetable';
+    }
+
+    return '';
+  }
+
+  function heroHighlight(side) {
+    const card = selectedCard();
+    if (!state.match || state.match.activeSide !== 'player') return '';
+    if (state.selectedAttackerId && side === 'enemy') {
+      const taunts = enemyTauntSlots();
+      if (!taunts.length) return 'targetable';
+      return 'dimmed';
+    }
+    if (card?.type === 'spell' && validSpellTarget(card, side, null, 'hero')) return 'targetable';
+    return '';
+  }
+
+  function actionPulse(side, slot = null, kind = 'unit') {
+    const action = state.lastAction;
+    if (!action) return '';
+    if (kind === 'hero') {
+      if (action.type === 'buff' && action.targetSide === side && action.targetSlot == null) return 'pulse-buff';
+      return action.targetSide === side && action.targetKind === 'hero' ? 'pulse-hit' : '';
+    }
+    if (action.type === 'summon' && action.side === side && action.slot === slot) return 'pulse-summon';
+    if (action.type === 'buff' && action.targetSide === side && action.targetSlot === slot) return 'pulse-buff';
+    if (action.targetSide === side && action.targetKind === 'unit' && action.targetSlot === slot) return 'pulse-hit';
+    if (action.side === side && action.sourceSlot === slot && action.type === 'attack') return 'pulse-actor';
+    return '';
   }
 
   function shuffle(array) {
-    const clone = array.slice();
-    for (let i = clone.length - 1; i > 0; i -= 1) {
+    for (let i = array.length - 1; i > 0; i -= 1) {
       const j = Math.floor(Math.random() * (i + 1));
-      [clone[i], clone[j]] = [clone[j], clone[i]];
+      [array[i], array[j]] = [array[j], array[i]];
     }
-    return clone;
+    return array;
   }
 
   function render() {
     const app = document.getElementById('app');
+    const shellClass = state.enemyActing ? 'shell enemy-phase' : 'shell';
     app.innerHTML = `
-      <div class="app-shell">
+      <div class="${shellClass}">
         ${renderTopbar()}
         ${state.screen === 'start' ? renderStart() : ''}
-        ${state.screen === 'combat' ? renderCombat() : ''}
+        ${state.screen === 'mulligan' ? renderMulligan() : ''}
+        ${state.screen === 'match' ? renderMatch() : ''}
         ${state.screen === 'end' ? renderEnd() : ''}
-        ${state.overlay === 'reward' ? renderRewardOverlay() : ''}
       </div>
     `;
+    emitActionFx();
+    requestAnimationFrame(() => renderFxLayer());
   }
 
   function renderTopbar() {
-    const player = state.run?.player;
-    const combat = state.run?.combat;
     return `
-      <header class="topbar">
-        <div class="brand">
-          <h1>Black Vault</h1>
-          <p>v${VERSION.number} — ${VERSION.name}</p>
+      <header class="topbar panel">
+        <div>
+          <div class="brand">Black Vault</div>
+          <div class="brand-sub">v${VERSION.number} — ${VERSION.name}</div>
         </div>
-        <div class="resource-strip">
-          <div class="pill">Meilleure progression <strong>${state.save.bestStage}/${ENCOUNTERS.length}</strong></div>
-          <div class="pill">Runs gagnées <strong>${state.save.runsCompleted}</strong></div>
-          <div class="pill">${player ? `Énergie <strong>${player.energy}</strong>` : 'Prototype deckbuilder web'}</div>
-          <div class="pill">${combat ? `Tour <strong>${combat.turn}</strong>` : 'Instabilité = danger'}</div>
+        <div class="top-stats">
+          <div class="stat-pill">Victoires <strong>${state.save.wins}</strong></div>
+          <div class="stat-pill">Défaites <strong>${state.save.losses}</strong></div>
+          <div class="stat-pill">Style <strong>Board Battler</strong></div>
+          <div class="stat-pill">Build <strong>1.0.8</strong></div>
         </div>
       </header>
     `;
@@ -659,217 +1220,254 @@
 
   function renderStart() {
     return `
-      <section class="layout start-screen">
-        <div class="panel">
-          <div class="section-title"><h2>Pitch</h2></div>
-          <p>Tu descends dans un coffre techno-ruiné. Ton deck tient la route. Le réacteur, beaucoup moins.</p>
-          <div class="version-box">
-            <strong>${VERSION.number} — ${VERSION.name}</strong>
-            <ul class="small-list">${VERSION.notes.map((note) => `<li>${note}</li>`).join('')}</ul>
-          </div>
-          <p class="footer-note">Le hook du jeu : les cartes puissantes montent l’Instabilité. À 6 et 10, les ennemis deviennent nettement plus méchants.</p>
-          <button class="primary" data-action="start-run">Lancer une run</button>
+      <section class="start-grid">
+        <div class="panel hero-panel">
+          <h1>Cette fois, le board commence à claquer.</h1>
+          <p>Le proto quitte enfin le mode chantier. Les cartes brillent plus, le plateau a une vraie scène de duel, et chaque impact raconte quelque chose.</p>
+          <button class="primary" data-action="start-match">Lancer la v1.0.8</button>
         </div>
         <div class="panel">
-          <div class="section-title"><h2>Deck de départ</h2><span class="micro">15 cartes</span></div>
-          <div class="deck-list">${starterDeck().map((id) => `<div class="deck-row"><span>${CARD_LIBRARY[id].name}</span><small>${CARD_LIBRARY[id].text}</small></div>`).join('')}</div>
+          <h2>Patch notes</h2>
+          <ul>${VERSION.notes.map((note) => `<li>${note}</li>`).join('')}</ul>
         </div>
         <div class="panel">
-          <div class="section-title"><h2>Règles</h2></div>
-          <ul class="small-list">
-            <li>3 combats par run, boss au bout.</li>
-            <li>3 énergies par tour, 5 cartes piochées.</li>
-            <li>Le Block fond presque entièrement entre les tours.</li>
-            <li>L’Instabilité baisse de 1 en début de tour joueur.</li>
-            <li>Si tu me dis « continue », j’empile les prochains patches.</li>
+          <h2>Ce build fait déjà</h2>
+          <ul>
+            <li>5 slots joueur / 5 slots ennemi</li>
+            <li>Main visible en bas</li>
+            <li>Pose d’unités sur plateau</li>
+            <li>Spells ciblés ou automatiques</li>
+            <li>Attaques sur unités ou héros</li>
+            <li>IA jouable</li>
+            <li>Cibles et unités prêtes clairement signalées</li>
+            <li>Pouvoir de héros + nouvelles cartes plus agressives</li>
+            <li>Glisser-déposer pour poser les unités</li>
+            <li>Spotlight d’action + identité de decks</li>
+            <li>Mulligan en ouverture de partie</li>
+            <li>Phase ennemie mise en scène visuellement</li>
+            <li>FX de dégâts, mort et invocation</li>
+            <li>Cartes premium + plateau plus théâtral</li>
           </ul>
         </div>
       </section>
     `;
   }
 
-  function renderCombat() {
-    const run = state.run;
-    const player = run.player;
-    const combat = run.combat;
-    const danger = instabilityDanger(player.instability);
+  function renderMulligan() {
+    const player = state.match.player;
+    const identity = deckIdentity(player);
+    const profile = heroProfile('player');
     return `
-      <section class="layout">
-        <div class="left-col">
-          <div class="panel">
-            <div class="section-title"><h2>Operative</h2><span class="micro">Stage ${run.stageIndex + 1}/${ENCOUNTERS.length}</span></div>
-            <div class="status-grid">
-              <div class="stat">
-                <small>PV</small>
-                <strong>${player.hp}/${player.maxHp}</strong>
-                <div class="hp-bar"><div class="fill hp" style="width:${(player.hp / player.maxHp) * 100}%"></div></div>
-              </div>
-              <div class="stat">
-                <small>Block</small>
-                <strong>${player.block}</strong>
-                <div class="block-bar"><div class="fill block" style="width:${Math.min(100, player.block * 5)}%"></div></div>
-              </div>
-              <div class="stat">
-                <small>Instabilité</small>
-                <strong>${player.instability}/12 — ${danger.label}</strong>
-                <div class="instability-bar"><div class="fill instability" style="width:${(player.instability / 12) * 100}%"></div></div>
-                <div class="thresholds"><span>0</span><span>6</span><span>10</span><span>12</span></div>
-              </div>
-              <div class="stat"><small>Altérations</small><strong>${statusText(player)}</strong></div>
-            </div>
+      <section class="mulligan-grid">
+        <div class="panel hero-panel">
+          <div class="phase-banner player">${phaseLabel()}</div>
+          <h1>Main de départ</h1>
+          <p>Tu peux renvoyer les cartes douteuses une seule fois. Fais pas le héros, fais une bonne ouverture.</p>
+          <div class="hero-subline"><span class="faction-chip ${identity.colorClass}">${identity.icon} ${profile.codename}</span></div>
+          <div class="version-box">
+            <strong>Conseil</strong>
+            <p>Garde une courbe basse, une réponse, et pas trois briques mortes à 6 mana.</p>
           </div>
-          <div class="panel">
-            <div class="section-title"><h3>Progression</h3></div>
-            <div class="stage-track">${ENCOUNTERS.map((enc, index) => `
-              <div class="run-node ${index < run.stageIndex ? 'done' : ''} ${index === run.stageIndex ? 'active' : ''} ${enc.id === 'boss' ? 'boss' : ''}">
-                <span>${enc.name}</span>
-                <strong>${index + 1}</strong>
-              </div>
-            `).join('')}</div>
-          </div>
+          <button class="primary" data-action="confirm-mulligan">Confirmer le mulligan</button>
         </div>
-        <div class="center-col">
-          <div class="panel arena">
-            <div class="section-title"><h2>${combat.encounterName}</h2><span class="micro">${state.uiMessage || 'Choisis bien. Les bugs mordent.'}</span></div>
-            <div class="enemy-row">${combat.enemies.map(renderEnemy).join('')}</div>
-            <div class="combat-controls">
-              <button class="primary" data-action="end-turn">Fin de tour</button>
-              <button class="warning" data-action="restart-run">Recommencer la run</button>
-            </div>
+        <div class="panel mulligan-panel">
+          <div class="board-header">
+            <h2>Cartes à garder ou renvoyer</h2>
+            <span>${state.mulliganSelection.length} sélectionnée(s)</span>
           </div>
-          <div class="panel">
-            <div class="section-title"><h2>Main</h2><span class="micro">Pioche ${combat.drawPile.length} • Défausse ${combat.discardPile.length}</span></div>
-            <div class="card-grid">${combat.hand.map((cardId, index) => renderHandCard(cardId, index)).join('')}</div>
+          <div class="hint-row">
+            <div class="hint-chip">Clique sur une carte pour la remplacer</div>
+            <div class="hint-chip">Le mulligan ne se fait qu’une fois</div>
           </div>
-        </div>
-        <div class="right-col">
-          <div class="panel">
-            <div class="section-title"><h3>Deck</h3><span class="micro">${run.masterDeck.length} cartes</span></div>
-            <div class="deck-list">${renderDeckBreakdown(run.masterDeck)}</div>
-          </div>
-          <div class="panel">
-            <div class="section-title"><h3>Journal</h3></div>
-            <div class="log">${run.log.slice().reverse().map((line) => `<p class="log-entry">${line}</p>`).join('')}</div>
-          </div>
+          <div class="hand-row mulligan-hand">${player.hand.map((id, index) => renderHandCard(id, index)).join('')}</div>
         </div>
       </section>
     `;
   }
 
-  function renderEnemy(enemy) {
-    const intent = enemy.currentIntent;
+  function renderMatch() {
+    const { player, enemy, turn } = state.match;
+    const playerIdentity = deckIdentity(player);
+    const enemyIdentity = deckIdentity(enemy);
+    const playerProfile = heroProfile('player');
+    const enemyProfile = heroProfile('enemy');
     return `
-      <button class="enemy-card ${state.selectedTargetId === enemy.id ? 'targeted' : ''}" data-target="${enemy.id}" ${enemy.alive ? '' : 'disabled'}>
-        <div class="enemy-top">
-          <div>
-            <div class="enemy-name">${enemy.name}</div>
-            <div class="muted">${enemy.alive ? 'Hostile actif' : 'Neutralisé'}</div>
+      <section class="match-grid">
+        <aside class="panel side-panel">
+          <div class="phase-banner ${state.enemyActing ? 'enemy' : 'player'}">${phaseLabel()}</div>
+          <h2>État</h2>
+          <div class="hero-box small enemy" data-hero-side="enemy">
+            <div>
+              <div class="hero-name">${enemy.name}</div>
+              <div class="hero-subline"><span class="faction-chip ${enemyIdentity.colorClass}">${enemyIdentity.icon} ${enemyProfile.codename}</span></div>
+              <div class="hero-values">PV <strong>${enemy.hp}</strong> • Mana <strong>${enemy.mana}/${enemy.manaMax}</strong></div>
+            </div>
           </div>
-          <div class="cost-orb">${enemy.hp}</div>
-        </div>
-        <div class="hp-bar"><div class="fill hp" style="width:${(enemy.hp / enemy.maxHp) * 100}%"></div></div>
-        <div class="intent-box">
-          <strong>Intent</strong>
-          <div class="intent">${enemy.alive ? intent?.label || '—' : 'Aucun'}</div>
-        </div>
-        <div class="enemy-stats">
-          <div>Block<br><strong>${enemy.block}</strong></div>
-          <div>Force<br><strong>${enemy.strength}</strong></div>
-          <div>Weak<br><strong>${enemy.weak}</strong></div>
-          <div>Vulnerable<br><strong>${enemy.vulnerable}</strong></div>
-        </div>
+          <div class="hero-box small player" data-hero-side="player">
+            <div>
+              <div class="hero-name">${player.name}</div>
+              <div class="hero-subline"><span class="faction-chip ${playerIdentity.colorClass}">${playerIdentity.icon} ${playerProfile.codename}</span></div>
+              <div class="hero-values">PV <strong>${player.hp}</strong> • Mana <strong>${player.mana}/${player.manaMax}</strong></div>
+            </div>
+          </div>
+          <div class="version-box">
+            <strong>Tour ${turn}</strong>
+            <p>${state.message}</p>
+          </div>
+          <div class="spotlight-box ${state.lastAction?.side === 'enemy' ? 'enemy' : 'player'}">
+            <small>Spotlight</small>
+            <strong>${actionSpotlight()}</strong>
+            <span>${state.lastAction ? `Action ${state.lastAction.type}` : 'Le combat attend ton prochain move.'}</span>
+          </div>
+          <button class="secondary" data-action="hero-power" ${player.mana < 2 || player.powerUsed || state.match.activeSide !== 'player' ? 'disabled' : ''}>Pouvoir héros · 2 mana</button>
+          <button class="primary" data-action="end-turn">Fin de tour</button>
+        </aside>
+
+        <main class="board-column">
+          <div class="panel board-panel enemy-side">
+            <div class="board-header">
+              <h2>Plateau ennemi</h2>
+              <span>${enemy.hand.length} cartes en main • ${enemy.deck.length} en deck • ${readyUnits(enemy)} prêtes</span>
+            </div>
+            <div class="hero-box enemy targetable ${heroHighlight('enemy')} ${actionPulse('enemy', null, 'hero')}" data-hero-side="enemy">
+              <div>
+                <div class="hero-name">${enemy.name}</div>
+                <div class="hero-values">${enemyProfile.vibe}</div>
+              </div>
+              <div class="hero-hp">${enemy.hp}</div>
+            </div>
+            <div class="board-row">${enemy.board.map((unit, index) => renderBoardSlot('enemy', index, unit)).join('')}</div>
+          </div>
+
+          <div class="battle-divider panel">
+            <span>BLACK VAULT // CONTACT LINE</span>
+            <strong>${state.enemyActing ? 'Archive pressure rising' : 'Forge window open'}</strong>
+          </div>
+
+          <div class="panel board-panel player-side">
+            <div class="board-header">
+              <h2>Ton plateau</h2>
+              <span>${player.hand.length} cartes en main • ${player.deck.length} en deck • ${readyUnits(player)} prêtes</span>
+            </div>
+            <div class="board-row">${player.board.map((unit, index) => renderBoardSlot('player', index, unit)).join('')}</div>
+            <div class="hero-box player ${heroHighlight('player')} ${actionPulse('player', null, 'hero')}" data-hero-side="player">
+              <div>
+                <div class="hero-name">${player.name}</div>
+                <div class="hero-values">${playerProfile.vibe}</div>
+              </div>
+              <div class="hero-hp">${player.hp}</div>
+            </div>
+          </div>
+
+          <div class="panel hand-panel">
+            <div class="board-header">
+              <h2>Main</h2>
+              <span>Mana disponible <strong>${player.mana}/${player.manaMax}</strong></span>
+            </div>
+            <div class="hint-row">
+              <div class="hint-chip">Tour actif : <strong>${state.match.activeSide === 'player' ? 'Joueur' : 'Ennemi'}</strong></div>
+              <div class="hint-chip">Action : <strong>${state.message}</strong></div>
+              <div class="hint-chip">Astuce : <strong>glisse une unité sur un slot libre</strong></div>
+            </div>
+            <div class="hand-row">${player.hand.map((id, index) => renderHandCard(id, index)).join('')}</div>
+          </div>
+        </main>
+
+        <aside class="panel log-panel">
+          <h2>Journal</h2>
+          <div class="legend-box">
+            <span class="legend ready"></span> prêt
+            <span class="legend taunt"></span> provocation
+            <span class="legend target"></span> cible valide
+          </div>
+          <div class="log-list">${state.match.log.slice().reverse().map((line) => `<p>${line}</p>`).join('')}</div>
+        </aside>
+      </section>
+    `;
+  }
+
+  function renderBoardSlot(side, index, unit) {
+    if (!unit) {
+      const highlight = side === 'player' && state.selectedHandIndex != null && getPlayerCard(state.selectedHandIndex)?.type === 'unit';
+      return `<button class="board-slot empty ${highlight ? 'highlight summon' : ''}" data-slot-side="${side}" data-slot-index="${index}"><span>+</span><small>${highlight ? 'Poser ici' : 'Libre'}</small></button>`;
+    }
+
+    const baseCard = CARD_LIBRARY[unit.cardId] || unit;
+    const visual = cardVisual(baseCard);
+    const selected = state.selectedAttackerId === unit.uid;
+    const status = unit.canAttack ? (unit.canHitHero ? 'Prêt à tout' : 'Peut trade') : (unit.sleeping ? 'Endormi' : 'Exhaust');
+    const classes = [
+      'board-slot',
+      'filled',
+      `tribe-${tribeClass(unit.tribe)}`,
+      selected ? 'selected' : '',
+      unit.taunt ? 'taunt' : '',
+      unit.canAttack ? 'ready' : 'sleeping',
+      boardSlotHighlight(side, index, unit),
+      actionPulse(side, index, 'unit')
+    ].filter(Boolean).join(' ');
+    return `
+      <button class="${classes}" data-unit-id="${unit.uid}">
+        <div class="unit-ambient unit-ambient-${tribeClass(unit.tribe)}"></div>
+        <div class="unit-topline"><div class="unit-name">${unit.name}</div><div class="unit-badge">${unit.taunt ? 'TAUNT' : unit.canAttack ? 'READY' : 'WAIT'}</div></div>
+        <div class="unit-tribe"><span class="card-banner ${visual.colorClass}">${visual.icon} ${visual.label}</span></div>
+        <div class="unit-art">${cardSigil(baseCard)}</div>
+        <div class="unit-text">${unit.text}</div>
+        <div class="unit-stats"><span>${unit.attack}</span><span>${unit.health}</span></div>
+        <div class="unit-state">${status}</div>
       </button>
     `;
   }
 
-  function renderHandCard(cardId, index) {
-    const card = CARD_LIBRARY[cardId];
-    const selected = state.selectedCardIndex === index;
-    const unplayable = state.run.player.energy < card.cost;
+  function renderHandCard(id, index) {
+    const card = CARD_LIBRARY[id];
+    const inMulligan = state.screen === 'mulligan';
+    const selected = inMulligan ? state.mulliganSelection.includes(index) : state.selectedHandIndex === index;
+    const disabled = inMulligan ? false : state.match.player.mana < card.cost;
+    const classes = ['hand-card', selected ? 'selected mulligan-selected' : '', disabled ? 'disabled' : '', state.draggingHandIndex === index ? 'dragging' : '', card.type, card.rarity, `tribe-${tribeClass(card.tribe || card.type)}`].filter(Boolean).join(' ');
+    const visual = cardVisual(card);
     return `
-      <button class="card ${selected ? 'selected' : ''} ${unplayable ? 'unplayable' : ''}" data-card-index="${index}" data-rarity="${card.rarity}">
-        <div class="card-head">
+      <button class="${classes}" data-hand-index="${index}" ${!inMulligan && card.type === 'unit' && !disabled ? 'draggable="true"' : ''}>
+        <div class="card-foil"></div>
+        <div class="card-top">
           <div>
             <div class="card-name">${card.name}</div>
-            <div class="card-type">${cardTypeLabel(card.type)}</div>
+            <div class="card-kind">${card.type === 'unit' ? 'Unité' : 'Sort'} • ${rarityLabel(card)}</div>
           </div>
-          <div class="cost-orb">${card.cost}</div>
+          <div class="mana-gem">${card.cost}</div>
         </div>
-        <div class="badge ${card.type}">${rarityLabel(card.rarity)}</div>
+        <div class="card-banner ${visual.colorClass}">${visual.icon} ${visual.label}</div>
+        <div class="card-art">${cardSigil(card)}</div>
+        ${card.type === 'unit' ? `<div class="card-unitline"><span>${card.attack}</span><span>${card.health}</span></div>` : '<div class="card-unitline spellline">Sort</div>'}
         <div class="card-text">${card.text}</div>
-        <div class="card-foot"><span class="micro">${card.effect.instability ? `${card.effect.instability > 0 ? '+' : ''}${card.effect.instability} Instabilité` : 'Système stable'}</span><span>${selected ? '✓' : ''}</span></div>
+        <div class="card-footer"><span>${rarityLabel(card)}</span><span>${visual.label}</span></div>
       </button>
-    `;
-  }
-
-  function renderDeckBreakdown(deck) {
-    const counts = deck.reduce((acc, id) => {
-      acc[id] = (acc[id] || 0) + 1;
-      return acc;
-    }, {});
-    return Object.entries(counts)
-      .sort((a, b) => CARD_LIBRARY[a[0]].cost - CARD_LIBRARY[b[0]].cost || CARD_LIBRARY[a[0]].name.localeCompare(CARD_LIBRARY[b[0]].name))
-      .map(([id, count]) => `<div class="deck-row"><span>${CARD_LIBRARY[id].name} ×${count}</span><small>${CARD_LIBRARY[id].text}</small></div>`)
-      .join('');
-  }
-
-  function renderRewardOverlay() {
-    const choices = state.run.rewardChoices;
-    return `
-      <div class="overlay">
-        <div class="modal">
-          <div class="section-title"><h2>Récompense</h2><button data-action="skip-reward">Passer</button></div>
-          <p>Tu sors du combat avec trois fragments de code. Prends le plus sale.</p>
-          <div class="reward-grid">${choices.map((card) => `
-            <button class="reward-card" data-reward-id="${card.id}" data-rarity="${card.rarity}">
-              <div class="reward-head"><div><strong>${card.name}</strong><div class="muted">${cardTypeLabel(card.type)} • ${rarityLabel(card.rarity)}</div></div><div class="cost-orb">${card.cost}</div></div>
-              <div>${card.text}</div>
-            </button>
-          `).join('')}</div>
-        </div>
-      </div>
     `;
   }
 
   function renderEnd() {
-    const run = state.run;
+    const won = state.match?.winner === 'player';
     return `
-      <section class="layout end-screen">
-        <div class="panel">
-          <div class="section-title"><h2>${run.victory ? 'Run validée' : 'Run terminée'}</h2></div>
-          <p>${run.victory ? 'Tu as arraché le cœur du Black Vault. Joli.' : 'Le coffre t’a remis à ta place. Ça arrive.'}</p>
-          <button class="primary" data-action="restart-run">Relancer une run</button>
+      <section class="start-grid">
+        <div class="panel hero-panel">
+          <h1>${won ? 'Victoire' : 'Défaite'}</h1>
+          <p>${state.message}</p>
+          <button class="primary" data-action="restart">Rejouer</button>
         </div>
         <div class="panel">
-          <div class="section-title"><h2>Résumé</h2></div>
-          <ul class="small-list">
-            <li>Étape atteinte : ${run.stageIndex + (run.victory ? 1 : 0)}/${ENCOUNTERS.length}</li>
-            <li>PV finaux : ${run.player.hp}/${run.player.maxHp}</li>
-            <li>Taille du deck : ${run.masterDeck.length}</li>
+          <h2>Résultat</h2>
+          <ul>
             <li>Version : ${VERSION.number}</li>
+            <li>PV joueur : ${state.match.player.hp}</li>
+            <li>PV ennemi : ${state.match.enemy.hp}</li>
+            <li>Cartes restantes dans ton deck : ${state.match.player.deck.length}</li>
           </ul>
         </div>
         <div class="panel">
-          <div class="section-title"><h2>Log final</h2></div>
-          <div class="log">${run.log.slice().reverse().map((line) => `<p class="log-entry">${line}</p>`).join('')}</div>
+          <h2>Derniers événements</h2>
+          <div class="log-list">${state.match.log.slice().reverse().map((line) => `<p>${line}</p>`).join('')}</div>
         </div>
       </section>
     `;
-  }
-
-  function statusText(entity) {
-    const parts = [];
-    if (entity.weak > 0) parts.push(`Weak ${entity.weak}`);
-    if (entity.vulnerable > 0) parts.push(`Vulnerable ${entity.vulnerable}`);
-    if (entity.powers?.bonusDraw) parts.push(`+${entity.powers.bonusDraw} pioche/tour`);
-    return parts.length ? parts.join(' • ') : 'Aucune';
-  }
-
-  function cardTypeLabel(type) {
-    return { attack: 'Attaque', skill: 'Skill', power: 'Power' }[type] || type;
-  }
-
-  function rarityLabel(rarity) {
-    return { starter: 'Starter', common: 'Common', uncommon: 'Uncommon', rare: 'Rare' }[rarity] || rarity;
   }
 })();
